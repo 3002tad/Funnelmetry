@@ -79,7 +79,7 @@ messages:part.messages.map(m=>({offset:m.offset,control:m.isControlRecord===true
 phase='assignments';
 const after=(await admin.describeGroups([groupId])).groups[0];
 const assignments=after.members.map(m=>AssignerProtocol.MemberAssignment.decode(m.memberAssignment).assignment[topic]||[]);
-console.log(JSON.stringify({ends,commits,tails,memberCount:after.members.length,
+console.log(JSON.stringify({ends,commits,tails,groupFingerprint:fingerprint(after),memberCount:after.members.length,
 stable:before.state==='Stable'&&after.state==='Stable'&&fingerprint(before)===fingerprint(after),assignments}));
 }catch{console.log(JSON.stringify({probeFailure:phase}))}finally{await admin.disconnect().catch(()=>{});clearTimeout(deadline)}`;
 

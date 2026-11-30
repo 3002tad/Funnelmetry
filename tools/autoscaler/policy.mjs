@@ -1,17 +1,19 @@
+import { workerContract } from '../swarm-controllers/workers.mjs';
 // Decision-only prototype. No Docker calls; input is a trusted, coherent host snapshot.
 const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
 const decimal = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,39})$/.test(value);
 const percent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
 export function validateConfig(c) {
   if (!c || !/^[a-z0-9][a-z0-9_-]+$/.test(c.project || '') ||
-      c.service !== 'canonical-normalizer' || typeof c.groupId !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(c.groupId)) {
+      !c.service || typeof c.groupId !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(c.groupId)) {
     throw Error('Explicit project/group and supported service required');
   }
+  workerContract(c.service);
   for (const name of ['minReplicas', 'maxReplicas', 'upWindowMs', 'downWindowMs',
     'cooldownMs', 'maxSampleAgeMs', 'maxGapMs', 'minSamples']) {
     if (!nonnegative(c[name]) || c[name] === 0) throw Error(`Invalid ${name}`);
   }
-  if (c.minReplicas > c.maxReplicas || c.downWindowMs <= c.upWindowMs || c.minSamples < 2 ||
+  if (c.minReplicas > c.maxReplicas || c.maxReplicas > 32 || c.downWindowMs <= c.upWindowMs || c.minSamples < 2 ||
       !decimal(c.upLag) || !decimal(c.downLag) || BigInt(c.upLag) <= BigInt(c.downLag)) {
     throw Error('Invalid limits/hysteresis');
   }

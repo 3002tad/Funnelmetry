@@ -1,3 +1,5 @@
+import { observeConsumerRecovery } from '../../shared/consumer-recovery-health.mjs'
+import { partitionProducers } from '../../shared/partition-producers.mjs'
 import { Kafka, logLevel, Partitioners } from "kafkajs"
 import { validateCanonicalEvent } from "@funnelmetry/canonical-contract"
 
@@ -31,19 +33,19 @@ export function createKafkaJourneyRuntime({
   }
   if (!repository || typeof repository.resolve !== "function") throw new Error("A journey repository is required")
   const client = kafka ?? new Kafka({ brokers, clientId, logLevel: logLevel.WARN })
-  const producer = client.producer({
-    idempotent: true,
-    maxInFlightRequests: 1,
-    transactionalId: `${clientId}-${instanceId}`,
-    transactionTimeout: transactionTimeoutMs,
-    createPartitioner: Partitioners.DefaultPartitioner,
+  const producer = partitionProducers(client, {
+    consumerGroupId, transactionTimeoutMs, createPartitioner: Partitioners.DefaultPartitioner,
   })
-  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false })
+  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false,
+    retry: { restartOnFailure: async () => started } })
+  if (consumer.events?.GROUP_JOIN && typeof consumer.on === 'function') {
+    consumer.on(consumer.events.GROUP_JOIN, ({ payload }) => producer.retainAssigned(payload?.memberAssignment))
+  }
   let started = false
   let healthy = false
   let runPromise
 
-  async function processMessage({ topic, partition, message }) {
+  async function processMessage({ topic, partition, message, heartbeat = async () => {} }) {
     if (message.value === null) throw new Error("canonical persisted topic must not contain tombstones")
     const { event, persistedAt } = validatePersistedEnvelope(JSON.parse(message.value.toString("utf8")))
     const [keySourceId, keySourceEventId] = JSON.parse(message.key?.toString("utf8") ?? "null")
@@ -52,7 +54,8 @@ export function createKafkaJourneyRuntime({
     }
     const resolution = await repository.resolve(event)
     const { status: resolutionStatus, ...journeyResolution } = resolution
-    const transaction = await producer.transaction()
+    await heartbeat()
+    const transaction = await producer.transaction({ topic, partition })
     try {
       await transaction.send({
         topic: resolvedTopic,
@@ -67,6 +70,7 @@ export function createKafkaJourneyRuntime({
           }),
         }],
       })
+      await heartbeat()
       await transaction.sendOffsets({
         consumerGroupId,
         topics: [{ topic, partitions: [{ partition, offset: String(BigInt(message.offset) + 1n) }] }],
@@ -74,7 +78,7 @@ export function createKafkaJourneyRuntime({
       await transaction.commit()
     } catch (error) {
       await transaction.abort().catch(() => {})
-      throw error
+      throw producer.recover(error)
     }
   }
 
@@ -82,9 +86,8 @@ export function createKafkaJourneyRuntime({
     healthy = false
     onError(error)
   }
-  if (consumer.events?.CRASH && typeof consumer.on === "function") {
-    consumer.on(consumer.events.CRASH, ({ payload }) => markFailed(payload?.error ?? new Error("journey consumer crashed")))
-  }
+
+  observeConsumerRecovery(consumer, () => started, value => { healthy = value }, markFailed)
 
   return Object.freeze({
     isHealthy: () => healthy,
@@ -109,6 +112,7 @@ export function createKafkaJourneyRuntime({
     async stop() {
       healthy = false
       if (!started) return
+      started = false
       await consumer.stop().catch(() => {})
       await Promise.allSettled([consumer.disconnect(), producer.disconnect()])
       await runPromise?.catch(() => {})

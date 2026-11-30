@@ -169,8 +169,9 @@ test('startup waits for group join; a retriable startup crash recovers without a
 
 test('rebalancing and producer disconnect are not ready; confirmed connections restore readiness', async () => {
   const kafka = fakeKafka()
-  const worker = runtime(kafka, { persist: async () => {} })
+  const worker = runtime(kafka, { persist: async () => ({ persisted_at: '2026-08-29T01:00:03.000Z', canonical_event: canonicalEvent }) })
   await worker.start()
+  await kafka.deliver() // partition producer connects lazily on first delivery
   assert.equal(worker.isHealthy(), true)
   kafka.emit('rebalance')
   assert.equal(worker.isHealthy(), false)

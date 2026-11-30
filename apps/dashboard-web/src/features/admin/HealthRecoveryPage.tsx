@@ -14,38 +14,34 @@ type Worker = {
     ready: boolean | null;
     checked_at: string;
 };
-type RecoveryObservation = {
-    controller: {
-        status: string;
-        stale?: boolean;
-        last_observed_at?: string;
-        recovery_status?: string;
-        history: { at: string; kind: string; reason: string; action: string; result: string }[];
-    };
+type Controller = {
+    service: string; status: string; recovery_mode?: string; recovery_status?: string; last_observed_at?: string;
+    recovery_attempts?: number | null;
+    recovery_policy?: {failure_threshold: number; cooldown_ms: number; window_ms: number; max_attempts: number; startup_grace_ms: number; single_replica_only?: boolean; strategy?: string} | null;
+    history: {at: string; kind: string; reason: string; action: string; result: string; task_id?: string | null; replaced_task_id?: string | null}[];
 };
+const modeLabel = (mode?: string) => ({AUTO_RECOVERY: 'Tự phục hồi đang bật', DISABLED: 'Chưa bật tự phục hồi',
+    OBSERVE_ONLY: 'Chỉ quan sát', STALE: 'Dữ liệu đã cũ', NEEDS_REVIEW: 'Cần kiểm tra',
+    STOPPED: 'Controller đã dừng', IMAGE_MISMATCH: 'Image không khớp'}[mode || ''] || 'Chưa xác minh');
 export default function HealthRecoveryPage() {
-    const { user } = useAuth(), [tab, setTab] = useState('health'), [selected, setSelected] = useState<Worker | null>(null);
-    const query = useQuery({ queryKey: ['admin-worker-readiness', user?.id], queryFn: ({ signal }) => apiRequest<{
-            reason?: string;
-            workers: Worker[];
-        }>('/api/v2/admin/worker-readiness', { signal }), retry: false });
-    const controllerQuery = useQuery({ queryKey: ['admin-scaling', user?.id],
-        queryFn: ({ signal }) => apiRequest<RecoveryObservation>('/api/v2/admin/scaling', { signal }),
-        retry: false, gcTime: 0 });
-    const controller = controllerQuery.isError ? undefined : controllerQuery.data?.controller;
-    const observed = controller?.status === 'COMPLETED_OBSERVATION';
-    const history = observed ? controller.history.filter(row => row.kind === 'RECOVERY') : [];
-    const data = query.isError ? undefined : query.data, workers = data?.workers ?? [], ready = workers.filter(w => w.ready === true).length, degraded = workers.filter(w => w.ready === false).length, known = workers.length > 0 && !data?.reason;
-    return <div className="tpl-page admin-readable"><PageHeader title="Health & Recovery" description="" actions={<Button variant="outline" disabled={query.isFetching || controllerQuery.isFetching} onClick={() => { void query.refetch(); void controllerQuery.refetch(); }}><RefreshCw size={14}/>Làm mới</Button>}/><div className="tpl-admin-scope"><Badge>{analyticsSourceId}</Badge></div>
- <section className="admin-readiness-note"><div><h2>Readiness không chứng minh phục hồi thành công</h2></div><Badge tone="warning">{degraded ? 'Cần kiểm tra' : 'UNVERIFIED'}</Badge></section>
- <DesignStats items={[{ label: 'Readiness', value: known ? `${ready} / ${workers.length}` : 'Chưa đo', detail: 'Tín hiệu tự báo' }, { label: 'Liveness trực tiếp', value: 'Chưa đo', detail: '' }, { label: 'Worker cần kiểm tra', value: known ? degraded : 'Chưa đo', detail: '' }, { label: 'Recovery controller', value: observed ? 'Đợt thử đã kết thúc' : controllerQuery.isFetching ? 'Đang tải…' : 'Chưa xác minh', detail: observed ? `canonical-normalizer · ${controller.recovery_status ?? 'UNVERIFIED'} trong đợt thử đã kết thúc` : 'Chưa có audit quan sát hợp lệ' }]}/>
- {observed && <section className="tpl-card"><div className="tpl-card-body"><Badge tone="warning">OBSERVE ONLY · Đợt thử đã kết thúc</Badge><p>Phạm vi recovery: canonical-normalizer. Lần quan sát cuối: {controller.last_observed_at ? new Date(controller.last_observed_at).toLocaleString() : '—'}. {controller.stale ? 'Kết quả lịch sử đã quá thời hạn live.' : 'Kết quả từ đợt thử có giới hạn.'} Controller không chạy nền và không thực thi restart.</p></div></section>}
- {controllerQuery.isError && <p role="alert">Không tải được lịch sử controller. Hãy thử lại.</p>}
- <nav className="tpl-tabs tpl-module-tabs">{[['health', 'Health'], ['policy', 'Recovery policy'], ['history', 'Lịch sử recovery']].map(([id, label]) => <Button key={id} variant="ghost" aria-pressed={id === tab} className={id === tab ? "tpl-selected" : ""} onClick={() => setTab(id)}>{label}</Button>)}</nav>
- {query.isError && <p role="alert">Không tải được trạng thái worker. Hãy thử lại.</p>}
- {tab === 'health' && <DesignCard title="Trạng thái worker" detail="Tiến độ xử lý chưa được đo trong màn này."><table className="admin-mobile-records"><thead><tr><th>Worker</th><th>Readiness</th><th /></tr></thead><tbody>{workers.map(w => <tr key={w.worker}><td data-label="Worker" className="mono">{w.worker}</td><td data-label="Readiness"><Badge tone={w.ready === false ? 'warning' : w.ready === true ? 'primary' : 'neutral'}>{w.status}</Badge></td><td data-label="Thao tác"><Button variant="outline" onClick={() => setSelected(w)}>Xem chi tiết worker</Button></td></tr>)}</tbody></table>{!workers.length && <div className="tpl-empty">Chưa có dữ liệu trạng thái worker.</div>}</DesignCard>}
- {tab === 'policy' && <DesignCard title="Recovery policy"><table><thead><tr><th>Trường hợp</th><th>Cách xử lý theo baseline</th></tr></thead><tbody>{[['Dependency unavailable', 'Readiness false → backoff/alert, không restart mù'], ['Liveness failure', 'Swarm replacement theo policy đã cấu hình'], ['Application recovery', 'Controller allowlist, cooldown, crash-loop guard, audit'], ['Replay / recreated Kafka', 'Kiểm tra checkpoint, lineage và RESTORE_REPLAY evidence'], ['Node loss / stateful HA', 'Chưa claim HA khi chưa có thiết kế và acceptance riêng']].map(r => <tr key={r[0]}>{r.map(c => <td key={c}>{c}</td>)}</tr>)}</tbody></table></DesignCard>}
- {tab === 'history' && <DesignCard title="Lịch sử quan sát recovery" detail="Chế độ quan sát">{history.length ? <table><thead><tr><th>Thời gian</th><th>Quyết định</th><th>Lý do</th><th>Kết quả</th></tr></thead><tbody>{history.map((row, index) => <tr key={row.at + index}><td>{new Date(row.at).toLocaleString()}</td><td>{row.action}</td><td>{row.reason}</td><td><Badge>{row.result}</Badge></td></tr>)}</tbody></table> : <div className="tpl-empty">Chưa có audit quan sát recovery hợp lệ.</div>}</DesignCard>}
- {selected && <DesignDialog title={`Health · ${selected.worker}`} onClose={() => setSelected(null)}><table><tbody>{[['Readiness', selected.status], ['Thời điểm', selected.checked_at], ['Liveness', 'Chưa xác minh'], ['Progress / lag', 'Chưa đủ bằng chứng'], ['Recovery recommendation', 'Không tự động suy restart']].map(r => <tr key={r[0]}>{r.map(c => <td key={c}>{c}</td>)}</tr>)}</tbody></table></DesignDialog>}
- </div>;
+    const {user} = useAuth(), [tab,setTab] = useState('health'), [selected,setSelected] = useState<Worker | null>(null);
+    const workersQuery = useQuery({queryKey:['admin-worker-readiness',user?.id],queryFn:({signal})=>apiRequest<{workers:Worker[];reason?:string}>('/api/v2/admin/worker-readiness',{signal}),retry:false,refetchInterval:15000});
+    const controllerQuery = useQuery({queryKey:['admin-scaling',user?.id],queryFn:({signal})=>apiRequest<{controller:Controller;worker_controllers?:Controller[]}>('/api/v2/admin/scaling',{signal}),retry:false,refetchInterval:15000,gcTime:0});
+    const workers = workersQuery.isError ? [] : workersQuery.data?.workers ?? [];
+    const controllers = controllerQuery.isError ? [] : controllerQuery.data?.worker_controllers ?? (controllerQuery.data?.controller ? [{...controllerQuery.data.controller,service:'canonical-normalizer'}] : []);
+    const ready = workers.filter(w=>w.ready === true).length;
+    const history = controllers.flatMap(c=>(c.history ?? []).filter(h=>h.kind === 'RECOVERY').map(h=>({...h,service:c.service}))).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+    return <div className="tpl-page admin-readable">
+        <PageHeader title="Health & Recovery" description="Sức khỏe worker và hoạt động tự phục hồi." actions={<Button variant="outline" disabled={workersQuery.isFetching || controllerQuery.isFetching} onClick={()=>{void workersQuery.refetch();void controllerQuery.refetch();}}><RefreshCw size={14}/>Làm mới</Button>}/>
+        <Badge>{analyticsSourceId}</Badge>
+        {(workersQuery.isError || controllerQuery.isError) && <p role="alert">Không tải được trạng thái mới nhất. Hãy thử lại.</p>}
+        <DesignStats items={[{label:'Worker sẵn sàng',value:workers.length ? `${ready} / ${workers.length}` : 'Chưa đo',detail:'Readiness hiện tại'},
+            {label:'Tự phục hồi đang bật',value:controllers.filter(c=>c.recovery_mode === 'AUTO_RECOVERY').length,detail:'Theo worker'},
+            {label:'Worker chưa sẵn sàng',value:workers.filter(w=>w.ready === false).length,detail:'Không tự suy ra cần restart'}]}/>
+        <nav className="tpl-tabs tpl-module-tabs">{[['health','Health'],['policy','Recovery policy'],['history','Lịch sử recovery']].map(([id,label])=><Button key={id} variant="ghost" aria-pressed={id === tab} onClick={()=>setTab(id)}>{label}</Button>)}</nav>
+        {tab === 'health' && <DesignCard title="Trạng thái worker"><div className="tpl-table-scroll"><table><thead><tr><th>Worker</th><th>Readiness</th><th>Tự phục hồi</th><th/></tr></thead><tbody>{workers.map(w=><tr key={w.worker}><td>{w.worker}</td><td><Badge>{w.status}</Badge></td><td>{modeLabel(controllers.find(c=>c.service === w.worker)?.recovery_mode)}</td><td><Button variant="outline" onClick={()=>setSelected(w)}>Xem chi tiết worker</Button></td></tr>)}</tbody></table></div></DesignCard>}
+        {tab === 'policy' && <DesignCard title="Recovery policy"><p className="tpl-card-body">Swarm thay task chết hoặc mất liveness. Controller xử lý mất readiness kéo dài khi dependency còn hoạt động, theo cách phục hồi đã cấu hình. Autoscale chờ task thay thế và nhóm Kafka ổn định trước khi tiếp tục.</p><div className="tpl-table-scroll"><table><thead><tr><th>Worker</th><th>Chế độ</th><th>Cách phục hồi</th><th>Ngưỡng lỗi</th><th>Chờ giữa hai lần</th><th>Giới hạn thử</th></tr></thead><tbody>{controllers.map(c=><tr key={c.service}><td>{c.service}</td><td>{modeLabel(c.recovery_mode)}</td><td>{c.recovery_policy?.strategy === 'TARGETED_TASK' ? 'Thay riêng task lỗi' : c.recovery_policy ? 'Service 1 replica' : '—'}</td><td>{c.recovery_policy?.failure_threshold ?? '—'}</td><td>{c.recovery_policy ? `${c.recovery_policy.cooldown_ms / 1000} giây` : '—'}</td><td>{c.recovery_policy ? `${c.recovery_attempts ?? '—'} / ${c.recovery_policy.max_attempts} lần trong ${c.recovery_policy.window_ms / 60000} phút` : '—'}</td></tr>)}</tbody></table></div></DesignCard>}
+        {tab === 'history' && <DesignCard title="Lịch sử recovery"><div className="tpl-table-scroll"><table><thead><tr><th>Thời gian</th><th>Worker</th><th>Task</th><th>Hành động</th><th>Lý do</th><th>Kết quả</th></tr></thead><tbody>{history.map((h,i)=><tr key={i}><td>{new Date(h.at).toLocaleString('vi-VN')}</td><td>{h.service}</td><td title={[h.replaced_task_id,h.task_id].filter(Boolean).join(' → ')}>{h.task_id ? `${h.replaced_task_id ? h.replaced_task_id.slice(0,8) + ' → ' : ''}${h.task_id.slice(0,8)}` : '—'}</td><td>{h.action}</td><td>{h.reason}</td><td>{h.result === 'ACCEPTED_AWAITING_READINESS' ? 'Đã yêu cầu thay task · đang chờ readiness' : h.result}</td></tr>)}</tbody></table></div>{!history.length && <p className="tpl-empty">Chưa có lịch sử recovery trong dữ liệu nhận được.</p>}</DesignCard>}
+        {selected && <DesignDialog title={`Health · ${selected.worker}`} onClose={()=>setSelected(null)}><p>Readiness: {selected.status}</p><p>Kiểm tra lúc: {selected.checked_at}</p><p>{modeLabel(controllers.find(c=>c.service === selected.worker)?.recovery_mode)}</p><p>Readiness không chứng minh dữ liệu đã xử lý hết. Liveness do Swarm kiểm tra riêng.</p></DesignDialog>}
+    </div>;
 }

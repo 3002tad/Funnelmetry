@@ -21,6 +21,7 @@ export const baselineV2SchemaNames = Object.freeze([
   '018_kpi_handoff_evidence.sql',
   '019_source_connector_cursors.sql',
   '020_product_reference.sql',
+  '032_funnel_handoff_evidence.sql',
 ])
 
 export function baselineV2SchemaFiles(root = '/workspace') {

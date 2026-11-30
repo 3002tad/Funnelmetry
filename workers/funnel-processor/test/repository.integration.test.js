@@ -15,7 +15,7 @@ test("projects a late commerce sequence and preserves a post-conversion negative
   const pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` })
   try {
     for (const migration of [
-      "001_canonical_ledger.sql", "002_journey_projection.sql", "003_funnel_projection.sql",
+      "001_canonical_ledger.sql", "002_journey_projection.sql", "003_funnel_projection.sql", "032_funnel_handoff_evidence.sql",
       "006_funnel_maturity.sql",
     ]) {
       await pool.query(await readFile(new URL(`../../../infra/postgres/v2/${migration}`, import.meta.url), "utf8"))
@@ -94,7 +94,13 @@ test("projects a late commerce sequence and preserves a post-conversion negative
          ) VALUES ($1, 'journey_1', $2, $3, 'TEST', 'STRONG', $3)`,
         [event.canonical_event_id, event.event_type, event.occurred_at],
       )
-      await repository.project({ journeyId: "journey_1", canonicalEvent: event })
+      const original = await repository.project({ journeyId: "journey_1", canonicalEvent: event })
+      // Simulates a lost Kafka send after the database COMMIT: replay must
+      // return the identical handoff, even when the database effect is a duplicate.
+      const replays = await Promise.all(Array.from({ length: 6 }, () =>
+        repository.project({ journeyId: "journey_1", canonicalEvent: event })))
+      assert.ok(replays.every(result => result.status === 'duplicate'))
+      for (const replay of replays) assert.deepEqual(replay.updates, original.updates)
     }
 
     const instance = await pool.query("SELECT * FROM funnel_instances")
@@ -135,7 +141,7 @@ test("records a strong-key late conversion without rewriting the finalized funne
   const pool = new pg.Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` })
   try {
     for (const migration of [
-      "001_canonical_ledger.sql", "002_journey_projection.sql", "003_funnel_projection.sql",
+      "001_canonical_ledger.sql", "002_journey_projection.sql", "003_funnel_projection.sql", "032_funnel_handoff_evidence.sql",
       "004_kpi_projection.sql", "006_funnel_maturity.sql", "007_maturity_finalization.sql",
       "008_late_conversion.sql", "009_matured_conversion.sql", "010_reconciliation_evidence.sql",
       "011_reconciliation_comparison.sql",
@@ -306,6 +312,8 @@ test("records a strong-key late conversion without rewriting the finalized funne
 
     const duplicate = await repository.project({ journeyId: "journey_late", canonicalEvent: order })
     assert.equal(duplicate.status, "duplicate")
+    assert.deepEqual(duplicate.updates, result.updates)
+    assert.deepEqual(duplicate.late_conversions, result.late_conversions)
     assert.equal((await pool.query("SELECT * FROM funnel_late_conversions")).rowCount, 1)
   } finally {
     await pool.end()

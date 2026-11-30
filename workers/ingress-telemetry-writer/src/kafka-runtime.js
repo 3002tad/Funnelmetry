@@ -1,3 +1,4 @@
+import { observeConsumerRecovery } from '../../shared/consumer-recovery-health.mjs'
 import { Kafka, logLevel } from "kafkajs"
 import { validateCanonicalizationOutcome } from "@funnelmetry/canonical-contract"
 import { validateIngressReceipt } from "@3002tad/funnelmetry-input-contract"
@@ -32,7 +33,8 @@ export function createKafkaIngressTelemetryRuntime({
   }
 
   const client = kafka ?? new Kafka({ brokers, clientId, logLevel: logLevel.WARN })
-  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false })
+  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false,
+    retry: { restartOnFailure: async () => started } })
   let started = false
   let healthy = false
   let runPromise
@@ -63,9 +65,8 @@ export function createKafkaIngressTelemetryRuntime({
     healthy = false
     onError(error)
   }
-  if (consumer.events?.CRASH && typeof consumer.on === "function") {
-    consumer.on(consumer.events.CRASH, ({ payload }) => markFailed(payload?.error ?? new Error("telemetry consumer crashed")))
-  }
+
+  observeConsumerRecovery(consumer, () => started, value => { healthy = value }, markFailed)
 
   return Object.freeze({
     isHealthy: () => healthy,
@@ -89,6 +90,7 @@ export function createKafkaIngressTelemetryRuntime({
     async stop() {
       healthy = false
       if (!started) return
+      started = false
       await consumer.stop().catch(() => {})
       await consumer.disconnect().catch(() => {})
       await runPromise?.catch(() => {})

@@ -8,6 +8,8 @@ export const RECOVERY_ALLOWLIST = Object.freeze([
 const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
 
 export function validateRecoveryPolicy(config) {
+  if (config?.enabled !== undefined && typeof config.enabled !== 'boolean') throw Error('Invalid recovery enabled');
+  if (config?.targeted !== undefined && typeof config.targeted !== 'boolean') throw Error('Invalid targeted recovery');
   if (!config || !RECOVERY_ALLOWLIST.includes(config.service)) throw Error('Unsupported recovery service');
   for (const key of ['failureThreshold', 'cooldownMs', 'windowMs', 'maxAttempts',
     'startupGraceMs', 'maxSampleAgeMs']) {
@@ -39,6 +41,14 @@ export function evaluateRecovery(config, previous, sample, now) {
   };
   if (state.pending) return result('UNCERTAIN_ACTION_OPERATOR_REVIEW');
   if (state.circuitOpen) return result('CIRCUIT_OPEN_OPERATOR_REVIEW');
+  if (state.awaitingTask) {
+    const since = state.awaitingSince ?? state.attempts.at(-1);
+    if (!integer(since) || now - since > Math.max(60000,config.cooldownMs)) {
+      state.circuitOpen = true;
+      return result('REPLACEMENT_TIMEOUT_OPERATOR_REVIEW');
+    }
+    return result('WAIT_REPLACEMENT_READY', 'RECOVERING');
+  }
   if (!sample || sample.service !== config.service || !integer(sample.observedAt) ||
     sample.observedAt > now || now - sample.observedAt > config.maxSampleAgeMs ||
     (state.lastObservedAt !== null && sample.observedAt <= state.lastObservedAt)) {
@@ -46,7 +56,8 @@ export function evaluateRecovery(config, previous, sample, now) {
     return result('STALE_OR_SCOPE_MISMATCH');
   }
   state.lastObservedAt = sample.observedAt;
-  if (sample.running !== true || sample.desiredReplicas !== 1 || sample.runningReplicas !== 1 ||
+  if (sample.running !== true || !integer(sample.desiredReplicas,1) || sample.desiredReplicas > 32 ||
+    sample.runningReplicas !== sample.desiredReplicas || (config.targeted !== true && sample.desiredReplicas !== 1) ||
     sample.updating === true || !/^[a-z0-9]{20,}$/.test(sample.taskId || '')) {
     state.failures = 0;
     return result('SWARM_RECONCILING_OR_TARGET_UNVERIFIED');
@@ -65,6 +76,7 @@ export function evaluateRecovery(config, previous, sample, now) {
     state.failures = 0;
     return result('LIVE_AND_READY', 'HEALTHY');
   }
+  if (sample.readiness !== false) { state.failures = 0; return result('READINESS_UNKNOWN_NO_RESTART'); }
   if (sample.dependenciesReady !== true) {
     state.failures = 0;
     return result('DEPENDENCY_DEGRADED_NO_RESTART');
@@ -80,5 +92,5 @@ export function evaluateRecovery(config, previous, sample, now) {
   }
   state.attempts.push(now);
   state.failures = 0;
-  return result('APPLICATION_NOT_READY_DEPENDENCIES_READY', 'RECOVERING', 'FORCE_UPDATE');
+  return result('APPLICATION_NOT_READY_DEPENDENCIES_READY', 'RECOVERING', config.targeted === true ? 'REPLACE_TASK' : 'FORCE_UPDATE');
 }

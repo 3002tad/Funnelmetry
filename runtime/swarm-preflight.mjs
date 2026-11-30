@@ -98,6 +98,10 @@ export function validateSwarmCandidate(env) {
     throw Error('SWARM_RAW_PARTITIONS must be an integer from 1 to 64 for a fresh Kafka topic');
   }
   const normalizerIdMode = env.SWARM_NORMALIZER_ID_MODE?.trim() || 'explicit';
+  for (const key of ['SWARM_LEDGER_ID_MODE', 'SWARM_INGRESS_TELEMETRY_ID_MODE', 'SWARM_TRAFFIC_SOURCE_ID_MODE',
+    'SWARM_JOURNEY_ID_MODE', 'SWARM_FUNNEL_ID_MODE', 'SWARM_KPI_ID_MODE']) {
+    if (!['explicit', 'container'].includes(env[key]?.trim() || 'explicit')) throw Error(`${key} must be explicit or container`);
+  }
   if (!['explicit', 'container'].includes(normalizerIdMode)) {
     throw Error('SWARM_NORMALIZER_ID_MODE must be explicit or container');
   }

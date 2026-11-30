@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { attestReleaseState, collect, initialize, metrics, migrateImageState, run, status, tick, validateConfig } from './controller.mjs';
+import { configureRecoveryState, attestReleaseState, collect, initialize, metrics, migrateImageState, run, status, tick, validateConfig } from './controller.mjs';
 
 const image = `example/workers@sha256:${'a'.repeat(64)}`;
 const config = { stack: 'funnelmetry-live-test', service: 'canonical-normalizer', image,
@@ -72,6 +72,26 @@ async function withState(fn) {
   try { await initialize(config, file); await fn(file); }
   finally { await rm(dir, { recursive: true, force: true }); }
 }
+
+test('recovery enable migrates fingerprint without erasing cooldown/audit, and rejects scope change',async()=>withState(async file=>{
+  const a=adapter();a.setLag(0);a.dependencies=async()=>true;
+  await tick(config,file,a,{clock:()=>100});
+  const next={...config,recovery:{...config.recovery,enabled:true},evidence:{...config.evidence,recoveryTestRef:'controlled-local-fault'}};
+  await configureRecoveryState(config,next,file,a,{clock:()=>200});
+  const data=JSON.parse(await readFile(file,'utf8'));assert.equal(data.recovery.lastObservedAt,null);assert.equal(data.capabilities.recoveryApply,false);
+  assert.equal(data.audit.at(-1).reason,'RECOVERY_ENABLED_MANUAL');assert.ok(data.audit.length>1);
+  await assert.rejects(configureRecoveryState(next,{...next,autoscale:{...next.autoscale,maxReplicas:3}},file,a),/SCOPE_CHANGED/);
+}));
+
+test('recovery confirmation requires a different task and a later ready probe',async()=>withState(async file=>{
+  const a=adapter({ready:false});await tick(config,file,a,{apply:true,clock:()=>100});await tick(config,file,a,{apply:true,clock:()=>110});
+  a.setReady(true);a.setLag(0);
+  await tick(config,file,a,{apply:true,clock:()=>120});assert.ok(JSON.parse(await readFile(file,'utf8')).recovery.awaitingTask);
+  const discover=a.discover;a.discover=async()=>{const v=await discover();return {...v,targets:v.targets.map(t=>({...t,taskId:'b'.repeat(25)}))}};
+  await tick(config,file,a,{apply:true,clock:()=>130});
+  const state=JSON.parse(await readFile(file,'utf8'));assert.equal(state.recovery.awaitingTask,null);
+  assert.ok(state.audit.some(e=>e.result==='RECOVERY_CONFIRMED'));
+}));
 
 test('autoscale needs sustained lag and respects partition ceiling', async () => withState(async file => {
   const a = adapter({ partitions: 1 });
@@ -169,7 +189,7 @@ test('operator status is read-only and marks old persisted health as STALE', asy
   assert.equal(await readFile(file, 'utf8'), before);
 }));
 
-test('accepted Level-2 update is not called healthy until a later ready probe', async () => withState(async file => {
+test('accepted Level-2 update is not called recovered when the original task reports ready again', async () => withState(async file => {
   const a = adapter({ ready: false });
   await tick(config, file, a, { apply: true, clock: () => 100 });
   const accepted = await tick(config, file, a, { apply: true, clock: () => 120 });
@@ -178,8 +198,8 @@ test('accepted Level-2 update is not called healthy until a later ready probe', 
   assert.equal(JSON.parse(await readFile(file, 'utf8')).recovery.status, 'RECOVERING');
   a.setReady(true);
   const verified = await tick(config, file, a, { apply: true, clock: () => 140 });
-  assert.equal(verified.events[0].reason, 'LIVE_AND_READY');
-  assert.equal(JSON.parse(await readFile(file, 'utf8')).recovery.status, 'HEALTHY');
+  assert.equal(verified.events[0].reason, 'WAIT_REPLACEMENT_READY');
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).recovery.status, 'RECOVERING');
   assert.equal(a.updates, 1);
 }));
 

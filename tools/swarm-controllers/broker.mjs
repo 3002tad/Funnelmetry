@@ -1,3 +1,4 @@
+import { fleetConfigs } from './fleet.mjs';
 // Narrow manager-side RPC. Only this process may reach Docker; never expose its port.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -21,11 +22,34 @@ export async function dispatchBroker(config, adapter, request) {
     const { service } = await adapter.discover();
     return adapter.capacity(service.reservation, service.replicas);
   }
-  if (['health', 'identity', 'memory', 'kafka'].includes(method)) {
+  if (['health', 'identity', 'memory', 'kafka', 'dependencies'].includes(method)) {
     const { targets } = await adapter.discover();
     const target = targets.find(item => item.id === request.targetId);
     if (!target || targets.filter(item => item.id === request.targetId).length !== 1) deny('TASK_SCOPE_UNVERIFIED');
     return adapter[method](target);
+  }
+  if (method === 'recover' || method === 'replaceTask') {
+    if (config.recovery.enabled !== true) deny('RECOVERY_ACTUATOR_NOT_ENABLED');
+    const targeted = method === 'replaceTask';
+    if (targeted && config.recovery.targeted !== true) deny('TARGETED_RECOVERY_NOT_ENABLED');
+    const observed = await collect(config, adapter);
+    const r = observed.recovery, expected = request.expected;
+    if (!expected || expected.serviceId !== observed.service.id ||
+      expected.serviceVersion !== observed.service.version || expected.taskId !== r.taskId ||
+      !observed.stableTopology || !r.running || r.runningReplicas !== r.desiredReplicas ||
+      (targeted ? expected.replicas !== r.desiredReplicas || JSON.stringify(expected.taskIds) !== JSON.stringify(observed.targets.map(t=>t.taskId).sort()) : r.desiredReplicas !== 1) ||
+      r.liveness !== 'alive' || r.readiness !== false || !r.dependenciesReady ||
+      !Number.isFinite(r.startedAt) || Date.now() - r.startedAt < config.recovery.startupGraceMs ||
+      !observed.autoscale.identityVerified || !observed.autoscale.replayVerified) deny('LIVE_RECOVERY_GUARD_UNVERIFIED');
+    const after = await adapter.discover();
+    if (after.service.id !== observed.service.id || after.service.version !== observed.service.version ||
+      after.service.replicas !== observed.service.replicas || taskIds(after.targets) !== taskIds(observed.targets)) deny('TOPOLOGY_CHANGED');
+    if (targeted) await adapter.replaceTask(expected);
+    else await adapter.forceUpdate();
+    const updated = verifyService(config, await adapter.inspectService(), {allowUpdating:true});
+    if (updated.id !== observed.service.id || updated.replicas !== observed.service.replicas ||
+      (targeted ? updated.version !== observed.service.version : updated.version <= observed.service.version)) deny('ACTUATOR_UNCONFIRMED');
+    return { accepted: true, taskId: r.taskId, result: 'ACCEPTED_AWAITING_READINESS' };
   }
   if (method !== 'scale') deny('METHOD_DENIED');
   const desired = request.desiredReplicas;
@@ -75,7 +99,7 @@ function tokenMatches(expected, received) {
 }
 
 export function createBrokerServer(config, adapter, token, { audit = () => {} } = {}) {
-  validateConfig(config);
+  const configs = fleetConfigs(config);
   if (typeof token !== 'string' || token.length < 32 || /[\r\n]/.test(token)) throw Error('Invalid broker token');
   let active = false;
   return createServer(async (req, res) => {
@@ -98,6 +122,7 @@ export function createBrokerServer(config, adapter, token, { audit = () => {} } 
     }
     active = true;
     let method = 'UNKNOWN';
+    let service = 'UNKNOWN';
     try {
       let body = '';
       for await (const chunk of req) {
@@ -105,12 +130,17 @@ export function createBrokerServer(config, adapter, token, { audit = () => {} } 
         if (body.length > 4096) throw Error('REQUEST_TOO_LARGE');
       }
       const request = JSON.parse(body);
-      method = typeof request?.method === 'string' ? request.method : 'UNKNOWN';
-      const value = await dispatchBroker(config, adapter, request);
-      audit({ method, result: 'ACCEPTED' });
+      method = ['discover', 'inspectService', 'capacity', 'health', 'identity', 'memory', 'kafka', 'dependencies', 'scale', 'recover', 'replaceTask'].includes(request?.method) ? request.method : 'UNKNOWN';
+      const selected = configs.find(c => c.service === request.service ||
+        (configs.length === 1 && request.service === undefined));
+      if (!selected) deny('SERVICE_SCOPE_DENIED');
+      service = selected.service;
+      const selectedAdapter = config.version === 2 ? adapter(selected) : adapter;
+      const value = await dispatchBroker(selected, selectedAdapter, request);
+      audit({ service, method, result: 'ACCEPTED' });
       finish(200, { value });
     } catch {
-      audit({ method, result: 'DENIED_OR_FAILED' });
+      audit({ service, method, result: 'DENIED_OR_FAILED' });
       finish(403, { error: 'DENIED_OR_FAILED' });
     } finally { active = false; }
   });
@@ -122,7 +152,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (!configPath || !tokenPath || process.argv.length !== 4) throw Error('Expected config and secret paths');
     const config = JSON.parse(await readFile(configPath, 'utf8'));
     const token = (await readFile(tokenPath, 'utf8')).trim();
-    const server = createBrokerServer(config, dockerClient(config), token, {
+    const server = createBrokerServer(config, config.version === 2 ? c => dockerClient(c) : dockerClient(config), token, {
       audit: event => console.log(JSON.stringify({ at: new Date().toISOString(), ...event })),
     });
     server.listen(32130, '0.0.0.0');

@@ -2,6 +2,7 @@
 // This is not a production Docker authorization or independent security audit.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { WORKERS } from './workers.mjs';
 
 const exec = promisify(execFile);
 const pinned = image => typeof image === 'string' && /@sha256:[a-f0-9]{64}$/.test(image);
@@ -17,12 +18,12 @@ export function evaluateLocalDemoBoundary(attestation, broker, controller, netwo
   { brokerRunning, controllerRunning }) {
   const stack = attestation?.stack;
   const reviewedBoundary = (attestation?.kind === 'LOCAL_DOCKER_DESKTOP_DEMO' &&
-    attestation?.negativeTestRef === 'swarm-overlay-boundary-20261015') ||
+    /^swarm-overlay-boundary-\d{8}$/.test(attestation?.negativeTestRef || '')) ||
     (attestation?.kind === 'OPERATOR_VPS_SINGLE_NODE' &&
       /^vps-overlay-boundary-\d{8}$/.test(attestation?.negativeTestRef || ''));
   if (!reviewedBoundary ||
     attestation?.riskAccepted !== true ||
-    attestation?.targetService !== 'canonical-normalizer' ||
+    !Object.hasOwn(WORKERS, attestation?.targetService ?? '') ||
     !/^[a-z0-9][a-z0-9-]{5,80}$/.test(stack || '') ||
     !pinned(attestation.brokerImage) || !pinned(attestation.controllerImage)) return false;
   const brokerName = `${stack}_swarm-scale-broker`;

@@ -5,16 +5,22 @@ import { requireLiveSession } from '../middleware/live-session.js'
 import { requireLivePermission } from '../middleware/live-permission.js'
 import { parseV2AnalyticsQuery } from '../lib/v2-analytics-query.js'
 import { attachProductReferences } from '../lib/product-reference.js'
+import { config } from '../config.js'
+import { readObservedProductPrices } from '../lib/observed-product-prices.js'
 
 export const DEMO_DATASETS = ['demo-historical-100000-v2','demo-gap-20261101-20261105-v1','demo-historical-100000-v3-utm','demo-gap-20261101-20261105-v2-utm']
 export function parseExplorerQuery(input) {
   const scope=parseV2AnalyticsQuery(input), dataset=input.dataset??'observed'
-  if(Object.keys(input).some(k=>!['source_id','from','to','dataset','variant_id'].includes(k))||scope.sourceId!=='medusa-reference'||!scope.from||!scope.to||Date.parse(scope.to)-Date.parse(scope.from)>366*86400000||!['observed',...DEMO_DATASETS].includes(dataset))throw Error('invalid_explorer_query')
+  if(Object.keys(input).some(k=>!['source_id','from','to','dataset','variant_id','product_id'].includes(k))||scope.sourceId!=='medusa-reference'||!scope.from||!scope.to||Date.parse(scope.to)-Date.parse(scope.from)>366*86400000||!['observed',...DEMO_DATASETS].includes(dataset))throw Error('invalid_explorer_query')
   const variant=input.variant_id??null
   if(variant!==null&&(typeof variant!=='string'||!variant.trim()||variant.length>200))throw Error('invalid_variant')
-  return {...scope,dataset,variant}
+  const product=input.product_id??null
+  if(product!==null && dataset!=='observed')throw Error('invalid_product_scope')
+  if(product!==null&&(typeof product!=='string'||!product.trim()||product.length>200))throw Error('invalid_product')
+  return {...scope,dataset,variant,product}
 }
-export function createDashboardExplorerRouter({execute=query,readOnly=repeatableReadOnlyTransaction}={}) {
+export function createDashboardExplorerRouter({execute=query,readOnly=repeatableReadOnlyTransaction,
+  readCurrent=query,offerEnabled=config.features.cdcReferenceOffer}={}) {
   const router=Router()
   router.get('/api/v2/analytics/datasets',requireAuth,requireLiveSession(execute),requireLivePermission('analytics.read',execute),async(req,res)=>{
     res.set('Cache-Control','no-store')
@@ -26,11 +32,11 @@ export function createDashboardExplorerRouter({execute=query,readOnly=repeatable
     try{const data=await readOnly(async sql=>{
       // Identifiers are fixed code branches. All user values are bound parameters.
       const demo=s.dataset!=='observed', relation=demo?'funnelmetry_demo.browser_events':'canonical_events', identity=demo?'dataset_id':'source_id', payload=demo?'data':'data'
-      const args=[demo?s.dataset:s.sourceId,s.from,s.to,s.variant]
-      const where=`${identity}=$1 AND occurred_at >= $2::timestamptz AND occurred_at < $3::timestamptz AND ($4::text IS NULL OR ${payload}->>'variant_id'=$4)`
+      const args=[demo?s.dataset:s.sourceId,s.from,s.to,s.variant,s.product]
+      const where=`${identity}=$1 AND occurred_at >= $2::timestamptz AND occurred_at < $3::timestamptz AND ($4::text IS NULL OR ${payload}->>'variant_id'=$4) AND ($5::text IS NULL OR ${payload}->>'product_id'=$5)`
       const daily=await sql(`SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS total,count(*) FILTER(WHERE event_type='behavior.product_viewed')::text AS views,count(*) FILTER(WHERE event_type='behavior.search_query_submitted')::text AS searches FROM ${relation} WHERE ${where} GROUP BY 1 ORDER BY 1`,args)
       const event_types=await sql(`SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,event_type,count(*)::text AS total FROM ${relation} WHERE ${where} GROUP BY 1,2 ORDER BY 1,2`,args)
-      const carts=demo?await sql(`SELECT to_char(change_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS cart FROM funnelmetry_demo.cart_changes WHERE dataset_id=$1 AND change_at >= $2::timestamptz AND change_at < $3::timestamptz AND change_type='ADD' AND after_quantity>before_quantity AND ($4::text IS NULL OR variant_key=$4) GROUP BY 1`,args):await sql(`SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS cart FROM canonical_events WHERE ${where} AND event_type='cart.item_added' AND event_class='BUSINESS_FACT' GROUP BY 1`,args)
+      const carts=demo?await sql(`SELECT to_char(change_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS cart FROM funnelmetry_demo.cart_changes WHERE dataset_id=$1 AND change_at >= $2::timestamptz AND change_at < $3::timestamptz AND change_type='ADD' AND after_quantity>before_quantity AND ($4::text IS NULL OR variant_key=$4) GROUP BY 1`,args.slice(0,4)):await sql(`SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS cart FROM canonical_events WHERE ${where} AND event_type='cart.item_added' AND event_class='BUSINESS_FACT' GROUP BY 1`,args)
       const dates=new Map(daily.map(r=>[r.date,{...r,cart:'0'}]));for(const row of carts){const item=dates.get(row.date);if(item)item.cart=row.cart;else dates.set(row.date,{date:row.date,total:'0',views:'0',searches:'0',cart:row.cart})}
       let products=await sql(`SELECT data->>'product_id' AS product_id,count(*)::text AS views FROM ${relation} WHERE ${where} AND event_type='behavior.product_viewed' AND data->>'product_id' IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC,1 LIMIT 20`,args)
       let product_reference_status=demo?'SYNTHETIC':'NOT_REQUESTED', observed_activity=null
@@ -53,8 +59,21 @@ export function createDashboardExplorerRouter({execute=query,readOnly=repeatable
       let counts=null
       if(demo){const [row]=await sql(`SELECT (SELECT count(*)::text FROM funnelmetry_demo.sessions WHERE dataset_id=$1 AND started_at >= $2::timestamptz AND started_at < $3::timestamptz) AS sessions,(SELECT count(*)::text FROM funnelmetry_demo.orders WHERE dataset_id=$1 AND created_at >= $2::timestamptz AND created_at < $3::timestamptz) AS orders,(SELECT count(*)::text FROM funnelmetry_demo.catalog_products WHERE dataset_id=$1) AS catalog_products`,args.slice(0,3));counts=row??null}
       let variants=[],prices=[],coverage=[]
-      if(demo){variants=await sql(`SELECT v.variant_id,v.product_id,p.title FROM funnelmetry_demo.catalog_variants v JOIN funnelmetry_demo.catalog_products p ON p.dataset_id=v.dataset_id AND p.product_id=v.product_id WHERE v.dataset_id=$1 ORDER BY p.title,v.variant_id LIMIT 500`,[s.dataset]);coverage=await sql('SELECT domain,status,interval_start,interval_end FROM funnelmetry_demo.coverage WHERE dataset_id=$1 ORDER BY domain',[s.dataset]);if(s.variant)prices=await sql(`SELECT effective_at,valid_to,currency,amount_minor,channel,region,price_rule FROM funnelmetry_demo.offer_prices WHERE dataset_id=$1 AND variant_key=$4 AND effective_at < $3::timestamptz AND (valid_to IS NULL OR valid_to > $2::timestamptz) ORDER BY effective_at`,args)}
+      if(!demo){
+        variants=await sql(`SELECT data->>'variant_id' AS variant_id,data->>'product_id' AS product_id
+          FROM canonical_events WHERE ${where} AND event_type='behavior.product_viewed'
+          AND jsonb_typeof(data->'variant_id')='string' AND length(btrim(data->>'variant_id'))>0
+          AND jsonb_typeof(data->'product_id')='string' AND length(btrim(data->>'product_id'))>0
+          GROUP BY 1,2 ORDER BY 2,1 LIMIT 500`,args)
+        const titles=new Map(products.map(p=>[p.product_id,p.reference?.title]))
+        variants=variants.map(v=>({...v,title:titles.get(v.product_id)||v.product_id}))
+      }
+      if(demo){variants=await sql(`SELECT v.variant_id,v.product_id,p.title FROM funnelmetry_demo.catalog_variants v JOIN funnelmetry_demo.catalog_products p ON p.dataset_id=v.dataset_id AND p.product_id=v.product_id WHERE v.dataset_id=$1 ORDER BY p.title,v.variant_id LIMIT 500`,[s.dataset]);coverage=await sql('SELECT domain,status,interval_start,interval_end FROM funnelmetry_demo.coverage WHERE dataset_id=$1 ORDER BY domain',[s.dataset]);if(s.variant)prices=await sql(`SELECT effective_at,valid_to,currency,amount_minor,channel,region,price_rule FROM funnelmetry_demo.offer_prices WHERE dataset_id=$1 AND variant_key=$4 AND effective_at < $3::timestamptz AND (valid_to IS NULL OR valid_to > $2::timestamptz) ORDER BY effective_at`,args.slice(0,4))}
       return {daily:[...dates.values()].sort((a,b)=>a.date.localeCompare(b.date)),event_types,counts,observed_activity,product_reference_status,utm,products,keywords,variants,prices,coverage}
-    });return res.json({source_id:s.sourceId,dataset:s.dataset,origin:s.dataset==='observed'?'OBSERVED_SOURCE':'SYNTHETIC_BACKFILL',quality:'UNVERIFIED',window:{from:s.from,to:s.to,basis:'occurred_at'},contract:{id:'dashboard-exploration-v1',grain:'event × source/dataset × UTC day',official:false,limitations:['Empty buckets are not evidence of zero source activity or complete coverage.','Synthetic data does not certify observed history.','Counts are events, not unique customers or conversions.','Price rows are per variant/currency/channel/region/rule; no effective checkout-price resolution.']},...data})}catch{return res.status(503).json({error:'exploration_unavailable',message:'Không có view/quyền đọc hoặc truy vấn chưa hoàn tất. Không coi đây là dữ liệu bằng 0.'})}
+    });
+    if(s.dataset==='observed' && s.variant) data.current_prices=offerEnabled
+      ? await readObservedProductPrices(readOnly,readCurrent,s.sourceId,s.variant)
+      : {status:'DISABLED',items:[]};
+    return res.json({source_id:s.sourceId,dataset:s.dataset,origin:s.dataset==='observed'?'OBSERVED_SOURCE':'SYNTHETIC_BACKFILL',quality:'UNVERIFIED',window:{from:s.from,to:s.to,basis:'occurred_at'},contract:{id:'dashboard-exploration-v1',grain:'event × source/dataset × UTC day',official:false,limitations:['Empty buckets are not evidence of zero source activity or complete coverage.','Synthetic data does not certify observed history.','Counts are events, not unique customers or conversions.','Price rows are per variant/currency/channel/region/rule; no effective checkout-price resolution.']},...data})}catch{return res.status(503).json({error:'exploration_unavailable',message:'Không có view/quyền đọc hoặc truy vấn chưa hoàn tất. Không coi đây là dữ liệu bằng 0.'})}
   });return router
 }

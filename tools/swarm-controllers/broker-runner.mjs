@@ -1,4 +1,5 @@
-// Scale-only controller: no Docker socket, CLI invocation, or Level-2 actuator.
+import { fleetConfigs, runFleet } from './fleet.mjs';
+// Controller has no Docker socket; all actions pass through the scoped broker.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -19,15 +20,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (!configPath || !statePath || !tokenPath || process.argv.length !== 5) throw Error('Invalid paths');
     const { endpoint, intervalMs } = runnerOptions(process.env);
     const config = JSON.parse(await readFile(configPath, 'utf8'));
-    validateConfig(config);
+    fleetConfigs(config);
     const token = (await readFile(tokenPath, 'utf8')).trim();
     const abort = new AbortController();
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => abort.abort());
-    await run(config, statePath, brokerClient(config, endpoint, token), {
-      apply: true, recoveryApply: false, intervalMs, signal: abort.signal,
+    const execute = config.version === 2 ? runFleet : run;
+    const adapter = config.version === 2 ? c => brokerClient(c, endpoint, token) : brokerClient(config, endpoint, token);
+    await execute(config, statePath, adapter, {
+      apply: true, recoveryApply: config.version === 2 || config.recovery.enabled === true, intervalMs, signal: abort.signal,
     });
   } catch {
-    console.error('Scale-only controller stopped safely; review release evidence, state and broker.');
+    console.error('Controller stopped safely; review release evidence, state and broker.');
     process.exitCode = 1;
   }
 }

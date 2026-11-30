@@ -16,10 +16,11 @@ test('observed exploration preserves aggregates, scopes session IDs and gates ca
       assert.deepEqual(args,['medusa-reference',['p1']])
       return [{product_id:'p1',title:'Current catalog name',provider:'catalog_cdc'}]
     }
-    assert.deepEqual(args,['medusa-reference','2026-11-18T00:00:00.000Z','2026-11-19T00:00:00.000Z',"variant'quoted"])
+    assert.deepEqual(args,['medusa-reference','2026-11-18T00:00:00.000Z','2026-11-19T00:00:00.000Z',"variant'quoted",null])
     assert.ok(sql.includes('occurred_at >= $2::timestamptz'))
     assert.ok(sql.includes("data->>'variant_id'=$4"))
     assert.ok(!sql.includes("variant'quoted"))
+    if(sql.includes("AS variant_id,data->>'product_id'"))return [{variant_id:"variant'quoted",product_id:'p1'}]
     if(sql.includes('AS sessions_with_events')){
       assert.ok(sql.includes("count(DISTINCT nullif(btrim(identity->>'session_id'),''))"))
       assert.ok(sql.includes("event_class IN ('CLIENT_OBSERVATION','BEHAVIOR_INTENT')"))
@@ -40,9 +41,13 @@ test('observed exploration preserves aggregates, scopes session IDs and gates ca
     assert.equal(ready.observed_activity.events_without_session_id,'1');assert.equal(ready.observed_activity.coverage_verified,false)
     assert.equal(ready.products[0].reference.title,'Current catalog name');assert.equal(ready.products[0].views,'3')
     assert.equal(ready.product_reference_status,'AVAILABLE')
+    assert.deepEqual(ready.variants,[{variant_id:"variant'quoted",product_id:'p1',title:'Current catalog name'}])
+    assert.deepEqual(ready.prices,[])
+    assert.deepEqual(ready.current_prices,{status:'DISABLED',items:[]})
     quality=false;response=await get();assert.equal(response.status,200);const blocked=await response.json()
     assert.deepEqual(blocked.daily,ready.daily);assert.equal(blocked.product_reference_status,'BLOCKED_BY_QUALITY')
     assert.deepEqual(blocked.products,[{product_id:'p1',views:'3'}])
+    assert.equal(blocked.variants[0].title,'p1')
     installed=false;response=await get();assert.equal((await response.json()).product_reference_status,'UNAVAILABLE')
     installed=true;quality=true;broken=true;response=await get();assert.equal(response.status,503)
     assert.ok(!JSON.stringify(await response.json()).includes('private database details'))
@@ -51,7 +56,8 @@ test('observed exploration preserves aggregates, scopes session IDs and gates ca
 test('exploration limits source, dataset, time window and disallows extra query fields',()=>{
   const base={source_id:'medusa-reference',from:'2026-10-01',to:'2026-11-01'}
   assert.equal(parseExplorerQuery(base).dataset,'observed')
-  for(const patch of [{dataset:'pg_catalog'},{source_id:'other-source'},{from:'2025-01-01'},{to:'2026-09-01'},{unknown:'x'},{variant_id:['x'] }])assert.throws(()=>parseExplorerQuery({...base,...patch}))
+  assert.equal(parseExplorerQuery({...base,product_id:'p1'}).product,'p1')
+  for(const patch of [{dataset:'pg_catalog'},{source_id:'other-source'},{from:'2025-01-01'},{to:'2026-09-01'},{unknown:'x'},{variant_id:['x'] },{product_id:['x']},{product_id:' '},{product_id:'p1',dataset:'demo-historical-100000-v2'}])assert.throws(()=>parseExplorerQuery({...base,...patch}))
 })
 test('exploration enforces live identity, parameterizes dataset/variant and preserves errors and origin',async()=>{
   let role='analyst',version=1,fail=false,calls=0

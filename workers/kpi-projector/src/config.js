@@ -1,3 +1,5 @@
+import { replicaIdentity } from '../../shared/replica-identity.mjs'
+
 function required(env, name) {
   const value = env[name]?.trim()
   if (!value) throw new Error(`${name} is required`)
@@ -12,9 +14,8 @@ function positiveInteger(env, name, fallback) {
   return value
 }
 
-export function loadConfig(env = process.env) {
-  const instanceId = required(env, "KPI_PROJECTOR_INSTANCE_ID")
-  if (!/^[A-Za-z0-9._-]+$/.test(instanceId)) throw new Error("KPI_PROJECTOR_INSTANCE_ID contains unsupported characters")
+export function loadConfig(env = process.env, containerHostname) {
+  const instanceId = replicaIdentity(env, 'KPI_PROJECTOR', containerHostname)
   return Object.freeze({
     kafka: Object.freeze({
       brokers: Object.freeze(required(env, "KAFKA_BOOTSTRAP_SERVERS").split(",").map((value) => value.trim()).filter(Boolean)),

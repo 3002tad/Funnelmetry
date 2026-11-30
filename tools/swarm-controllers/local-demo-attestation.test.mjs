@@ -33,6 +33,14 @@ test('VPS operator scope retains the same socket/network/explicit acceptance gat
   assert.equal(evaluateLocalDemoBoundary(vps, broker, controller, {...network,Internal:false}, running), false);
 });
 
+test('each additional worker can be reviewed separately, but stateful targets remain forbidden', () => {
+  for (const targetService of ['canonical-ledger-writer', 'ingress-telemetry-writer', 'traffic-source-writer',
+    'journey-processor', 'funnel-processor', 'kpi-projector']) {
+    assert.equal(evaluateLocalDemoBoundary({ ...attestation, targetService }, broker, controller, network, running), true);
+  }
+  assert.equal(evaluateLocalDemoBoundary({ ...attestation, targetService: 'postgres' }, broker, controller, network, running), false);
+});
+
 test('local demo boundary accepts only pinned isolated broker and socket-free disabled controller', () => {
   assert.equal(evaluateLocalDemoBoundary(attestation, broker, controller, network, running), true);
   const linuxBroker = structuredClone(broker);

@@ -1,3 +1,4 @@
+import { inputTopics } from './workers.mjs';
 // Host-side, opt-in Swarm controllers. Never run inside API/Agent containers.
 import { createHash, randomUUID } from 'node:crypto';
 import { open, readFile, rename, mkdir, rmdir, stat } from 'node:fs/promises';
@@ -14,12 +15,20 @@ const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
 
 export function validateConfig(config) {
   validateScope(config);
-  if (config.service !== 'canonical-normalizer') throw Error('Only reviewed canonical-normalizer vertical slice supported');
+  inputTopics(config);
   if (!integer(config.cpuHeadroomNano, 1) || !integer(config.memoryHeadroomBytes, 1)) {
     throw Error('Explicit positive cluster headroom required');
   }
   validateAutoscale(config.autoscale);
   validateRecoveryPolicy(config.recovery);
+  if (config.recovery.targeted === true && (config.recovery.enabled !== true ||
+    !/^[a-zA-Z0-9._:-]{8,160}$/.test(config.evidence?.multiReplicaRecoveryTestRef || ''))) {
+    throw Error('Targeted recovery requires enabled recovery and multi-replica fault evidence');
+  }
+  if (config.recovery.enabled === true && (config.evidence?.image !== config.image ||
+    !/^[a-zA-Z0-9._:-]{8,160}$/.test(config.evidence?.recoveryTestRef || ''))) {
+    throw Error('Recovery requires exact-image fault-test evidence');
+  }
   if (config.autoscale.project !== config.stack || config.autoscale.service !== config.service ||
     config.autoscale.groupId !== config.groupId || config.recovery.service !== config.service) {
     throw Error('Controller scopes must match');
@@ -28,6 +37,13 @@ export function validateConfig(config) {
     !/^[a-zA-Z0-9._:-]{8,160}$/.test(config.evidence.replayTestRef || '') ||
     !/^[a-zA-Z0-9._:-]{8,160}$/.test(config.evidence.drainTestRef || ''))) {
     throw Error('Release evidence must bind to exact image and reviewed test references');
+  }
+  if (config.evidence !== undefined && config.service !== 'canonical-normalizer' &&
+    (config.evidence.service !== config.service ||
+      JSON.stringify(config.evidence.topics) !== JSON.stringify(inputTopics(config)) ||
+      config.evidence.groupId !== config.groupId ||
+      !/^[a-zA-Z0-9._:-]{8,160}$/.test(config.evidence.concurrencyTestRef || ''))) {
+    throw Error('Worker release evidence requires service/input/group and concurrency binding');
   }
 }
 
@@ -149,6 +165,31 @@ export async function attestReleaseState(oldConfig, newConfig, path,
   });
 }
 
+export async function configureRecoveryState(oldConfig,newConfig,path,adapter,{clock=Date.now}={}) {
+  validateConfig(oldConfig);validateConfig(newConfig);
+  const strip=c=>{const copy=structuredClone(c);delete copy.recovery.enabled;delete copy.recovery.targeted;if(copy.evidence){delete copy.evidence.recoveryTestRef;delete copy.evidence.multiReplicaRecoveryTestRef}return JSON.stringify(copy)};
+  if(strip(oldConfig)!==strip(newConfig))throw Error('RECOVERY_CONFIG_SCOPE_CHANGED');
+  if(await sessionExists(path))throw Error('RUNNER_ACTIVE');
+  return locked(path,async()=>{
+    const data=readState(oldConfig,JSON.parse(await readFile(path,'utf8')));
+    if(data.pending || data.recovery.pending || data.recovery.circuitOpen || data.recovery.awaitingTask || data.autoscale.pending)throw Error('STATE_REQUIRES_OPERATOR_REVIEW');
+    const now=clock();
+    if(!integer(now) || (data.recovery.lastObservedAt!==null && data.recovery.lastObservedAt>now) ||
+      (data.autoscale.lastObservedAt!==null && data.autoscale.lastObservedAt>now))throw Error('MIGRATION_CLOCK_INVALID');
+    if(newConfig.recovery.enabled === true){
+      const sample=await collect(newConfig,adapter,now);
+      if(!sample.stableTopology || (newConfig.recovery.targeted !== true && sample.service.replicas!==1) || !sample.autoscale.ready ||
+        !sample.autoscale.identityVerified || !sample.recovery.dependenciesReady || sample.autoscale.lag!=='0')throw Error('RECOVERY_RUNTIME_UNVERIFIED');
+      if(newConfig.recovery.targeted === true && (sample.service.restartPolicy?.Condition !== 'any' ||
+        (sample.service.restartPolicy?.MaxAttempts ?? 0) !== 0))throw Error('SWARM_REPLACEMENT_POLICY_UNVERIFIED');
+    }
+    data.fingerprint=hash(newConfig);data.capabilities={recoveryApply:false};
+    data.recovery={...data.recovery,lastObservedAt:null,failures:0};
+    data.audit=[...data.audit,{at:now,service:newConfig.service,reason:newConfig.recovery.enabled?'RECOVERY_ENABLED_MANUAL':'RECOVERY_DISABLED_MANUAL',action:'HOLD',result:'CONFIGURED'}].slice(-200);
+    await durableSave(path,data);return {configured:true,recoveryEnabled:newConfig.recovery.enabled===true};
+  });
+}
+
 function readState(config, data, { allowPending = false } = {}) {
   if (data?.version !== 1 || data.fingerprint !== hash(config) || !Array.isArray(data.audit) ||
     !data.recovery || !data.autoscale || !Object.hasOwn(data, 'pending')) {
@@ -169,13 +210,19 @@ export async function collect(config, adapter, now = Date.now()) {
   const { service, targets } = before;
   const readyTask = targets.length === service.replicas && targets.every(t => t.running === true &&
     Number.isSafeInteger(t.startedAt) && t.health !== 'unhealthy');
-  const target = targets.length === 1 ? targets[0] : null;
   const healthChecks = await Promise.all(targets.map(t => adapter.health(t)));
-  const health = target ? healthChecks[0] : { liveness: 'unknown', readiness: false };
+  const candidates = targets.map((t,i)=>({...t,probe:healthChecks[i]})).sort((a,b)=>a.taskId.localeCompare(b.taskId));
+  const target = targets.length === 1 ? targets[0] : config.recovery.targeted === true
+    ? candidates.find(t=>t.probe.liveness === 'alive' && t.probe.readiness === false) ?? candidates[0] : null;
+  const health = target ? healthChecks[targets.findIndex(t=>t.taskId === target.taskId)] : { liveness: 'unknown', readiness: false };
   let kafka = null, identities = [], hostReplicaLimit = null, memoryPercentMax = null;
+  let dependenciesReady = config.recovery.enabled !== true;
+  if (config.recovery.enabled === true && target) {
+    try { dependenciesReady = await adapter.dependencies(target) === true; } catch { dependenciesReady = false; }
+  }
   const unavailable = [];
   if (readyTask && targets.length) {
-    try { kafka = kafkaSummary(await adapter.kafka(targets[0])); }
+    try { kafka = kafkaSummary(await adapter.kafka(targets[0]), inputTopics(config)); }
     catch { unavailable.push('KAFKA_PROBE'); }
     try { identities = await Promise.all(targets.map(t => adapter.identity(t))); }
     catch { unavailable.push('IDENTITY_PROBE'); }
@@ -202,16 +249,18 @@ export async function collect(config, adapter, now = Date.now()) {
     JSON.stringify(targets.map(t => [t.id, t.taskId, t.startedAt]).sort());
   const identityVerified = readyTask && identities.length === targets.length && identities.every(i =>
     i.mode === 'container' && i.groupId === config.groupId && i.topic === config.topic &&
+    JSON.stringify(i.topics ?? [i.topic]) === JSON.stringify(inputTopics(config)) &&
     typeof i.instanceId === 'string' && typeof i.clientId === 'string') &&
     new Set(identities.map(i => `${i.clientId}-${i.instanceId}`)).size === targets.length;
   const releaseVerified = config.evidence?.image === config.image;
   return {
-    service, targets, target, stableTopology: same, unavailable,
+    service, targets, target, taskHealth: targets.map((t,i)=>({taskId:t.taskId,...healthChecks[i]})), stableTopology: same, unavailable,
     recovery: { service: config.service, observedAt: now, taskId: target?.taskId,
       startedAt: target?.startedAt, running: same && target?.running === true,
       desiredReplicas: service.replicas, runningReplicas: targets.length,
       updating: !same, liveness: health.liveness, readiness: health.readiness,
-      dependenciesReady: kafka?.stable === true && kafka.memberCount === service.replicas &&
+      dependenciesReady: dependenciesReady && kafka?.stable === true &&
+        (config.recovery.targeted === true ? kafka.memberCount > 0 && kafka.memberCount <= service.replicas : kafka.memberCount === service.replicas) &&
         kafka.lag !== null },
     autoscale: { project: config.stack, service: config.service, groupId: config.groupId,
       observedAt: now, lag: kafka?.lag ?? null,
@@ -232,20 +281,40 @@ export async function collect(config, adapter, now = Date.now()) {
 export async function tick(config, path, adapter, { apply = false, clock = Date.now,
   session = false, recoveryApply = true } = {}) {
   validateConfig(config);
+  if (config.recovery.enabled === false) recoveryApply = false;
   if (!session && await sessionExists(path)) throw Error('RUNNER_ACTIVE');
   return locked(path, async () => {
     const data = readState(config, JSON.parse(await readFile(path, 'utf8')));
     const now = clock();
+    data.capabilities = { recoveryApply: apply && recoveryApply && config.recovery.enabled === true,
+      targetedRecovery: apply && recoveryApply && config.recovery.enabled === true && config.recovery.targeted === true };
     const observation = await collect(config, adapter, now);
     const recovery = evaluateRecovery(config.recovery, data.recovery, observation.recovery, now);
-    // Level-2 recovery deliberately does not target multi-replica services. Its
-    // DEGRADED/hold observation there is not an active recovery attempt; the
-    // autoscaler still requires every replica to be ready and the group stable.
-    observation.autoscale.recoveryActive = recovery.action === 'FORCE_UPDATE' ||
+    const replacements = data.recovery.awaitingTask ? observation.targets.filter(t=>!(data.recovery.awaitingPeers ?? []).includes(t.taskId) && t.taskId !== data.recovery.awaitingTask) : [];
+    const replacementReady = replacements.length === 1 && observation.taskHealth.some(h=>h.taskId === replacements[0].taskId && h.liveness === 'alive' && h.readiness === true);
+    let replacementDependencies = config.recovery.enabled !== true;
+    if (replacementReady && config.recovery.enabled === true) {
+      try { replacementDependencies = await adapter.dependencies(replacements[0]) === true; } catch { replacementDependencies = false; }
+    }
+    if (!recovery.state.circuitOpen && data.recovery.awaitingTask && !observation.targets.some(t=>t.taskId === data.recovery.awaitingTask) &&
+      replacementReady && replacementDependencies && observation.autoscale.groupStable && observation.autoscale.identityVerified &&
+      observation.autoscale.memberCount === observation.service.replicas && observation.recovery.dependenciesReady &&
+      (!data.recovery.awaitingReplicas || observation.service.replicas === data.recovery.awaitingReplicas)) {
+      recovery.state.awaitingTask = null;
+      recovery.state.awaitingReplicas = null;
+      recovery.state.awaitingSince = null;
+      recovery.state.awaitingPeers = null;
+      recovery.state.status = observation.autoscale.ready ? 'HEALTHY' : 'DEGRADED';
+      recovery.audit = {...recovery.audit,status:recovery.state.status,reason:'REPLACEMENT_READY',result:'RECOVERY_CONFIRMED',
+        replacedTaskId:data.recovery.awaitingTask,taskId:replacements.length === 1 ? replacements[0].taskId : null};
+    }
+    // Hold scaling through task replacement and the confirming observation.
+    const recoveryAction = ['FORCE_UPDATE','REPLACE_TASK'].includes(recovery.action);
+    observation.autoscale.recoveryActive = recoveryAction || !!data.recovery.awaitingTask ||
       ['UNHEALTHY', 'RECOVERING'].includes(recovery.state.status) ||
       recovery.state.circuitOpen === true || data.recovery.pending !== null;
     const autoscale = evaluateAutoscale(config.autoscale, data.autoscale, observation.autoscale, now);
-    let selected = recovery.action === 'FORCE_UPDATE' ? { kind: 'RECOVERY', decision: recovery } :
+    let selected = recoveryAction ? { kind: 'RECOVERY', decision: recovery } :
       ['SCALE_UP', 'SCALE_DOWN'].includes(autoscale.action) ? { kind: 'AUTOSCALE', decision: autoscale } : null;
     if (selected?.kind === 'RECOVERY' && !recoveryApply) {
       // Broker mode grants scale only. Keep the unhealthy observation but do not
@@ -258,7 +327,7 @@ export async function tick(config, path, adapter, { apply = false, clock = Date.
     }
     if (selected && !observation.stableTopology) {
       // Never persist a reserved attempt for an action that was not attempted.
-      if (recovery.action === 'FORCE_UPDATE') {
+      if (recoveryAction) {
         recovery.state = data.recovery;
         recovery.audit = { ...recovery.audit, action: 'HOLD', reason: 'TOPOLOGY_CHANGED' };
       }
@@ -269,7 +338,7 @@ export async function tick(config, path, adapter, { apply = false, clock = Date.
       selected = null;
     }
     if (!apply) {
-      if (recovery.action === 'FORCE_UPDATE') {
+      if (recoveryAction) {
         recovery.state.attempts = data.recovery.attempts;
         recovery.state.failures = config.recovery.failureThreshold;
         recovery.state.status = 'UNHEALTHY';
@@ -307,12 +376,22 @@ export async function tick(config, path, adapter, { apply = false, clock = Date.
         await record({ ...decision.audit, result: 'SKIPPED_TARGET_CHANGED' });
         return { events, selected: kind, applied: false, reason: 'TARGET_CHANGED' };
       }
-      if (kind === 'RECOVERY') await adapter.forceUpdate();
+      if (kind === 'RECOVERY') {
+        const expected = { serviceId: current.service.id, serviceVersion: current.service.version,
+          taskId: observation.target.taskId, replicas: current.service.replicas,
+          taskIds: current.targets.map(t=>t.taskId).sort() };
+        if (decision.action === 'REPLACE_TASK') await adapter.replaceTask(expected);
+        else await adapter.forceUpdate(expected);
+      }
       else await adapter.scale(decision.audit.desiredReplicas);
-      const after = verifyService(config, await adapter.inspectService());
-      if (after.version <= current.service.version || (kind === 'AUTOSCALE' &&
+      const after = verifyService(config, await adapter.inspectService(), {allowUpdating:true});
+      if ((decision.action === 'REPLACE_TASK' ? after.version !== current.service.version || after.replicas !== current.service.replicas : after.version <= current.service.version) || (kind === 'AUTOSCALE' &&
         after.replicas !== decision.audit.desiredReplicas)) throw Error('ACTUATOR_UNCONFIRMED');
       data.pending = null;
+      if (kind === 'RECOVERY') data.recovery.awaitingTask = observation.target.taskId;
+      if (kind === 'RECOVERY') data.recovery.awaitingReplicas = current.service.replicas;
+      if (kind === 'RECOVERY') data.recovery.awaitingSince = clock();
+      if (kind === 'RECOVERY') data.recovery.awaitingPeers = observation.targets.filter(t=>t.taskId !== observation.target.taskId).map(t=>t.taskId);
       if (kind === 'AUTOSCALE') data.autoscale.pending = false;
       await record({ ...decision.audit, at: clock(), result: 'ACCEPTED_AWAITING_READINESS' });
       return { events, selected: kind, applied: true, result: 'ACCEPTED_AWAITING_READINESS' };

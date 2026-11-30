@@ -229,6 +229,10 @@ test('continuous app, edge and live services replace clean exits without treatin
 });
 
 test('Docker environment renders only selected deploy keys and strips inherited secrets', () => {
+  for (const key of ['SWARM_LEDGER_ID_MODE', 'SWARM_INGRESS_TELEMETRY_ID_MODE', 'SWARM_TRAFFIC_SOURCE_ID_MODE',
+    'SWARM_JOURNEY_ID_MODE', 'SWARM_FUNNEL_ID_MODE', 'SWARM_KPI_ID_MODE']) {
+    assert.equal(dockerEnvironment({}, { [key]: 'container' })[key], 'container');
+  }
   const env = dockerEnvironment({ Path: 'C:\\bin', HANDOFF_DB_PASSWORD: 'old', GH_TOKEN: 'sensitive' },
     { SWARM_STACK_NAME: 'fresh-stack', SWARM_DB_PASSWORD: 'new-secret', SWARM_RAW_PARTITIONS: '2',
       SWARM_NORMALIZER_ID_MODE: 'container', SWARM_NORMALIZER_TRANSACTION_BATCH_SIZE: '32' });

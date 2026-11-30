@@ -1,3 +1,4 @@
+import { partitionProducers } from '../../shared/partition-producers.mjs'
 import { Kafka, logLevel, Partitioners } from "kafkajs"
 import { validateCanonicalEvent } from "@funnelmetry/canonical-contract"
 
@@ -20,14 +21,14 @@ export function createKafkaLedgerRuntime({
     throw new Error("A canonical ledger repository is required")
   }
   const client = kafka ?? new Kafka({ brokers, clientId, logLevel: logLevel.WARN })
-  const producer = client.producer({
-    idempotent: true,
-    maxInFlightRequests: 1,
-    transactionalId: `${clientId}-${instanceId}`,
-    transactionTimeout: transactionTimeoutMs,
-    createPartitioner: Partitioners.DefaultPartitioner,
+  const producer = partitionProducers(client, {
+    consumerGroupId, transactionTimeoutMs, createPartitioner: Partitioners.DefaultPartitioner,
   })
-  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false })
+  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false,
+    retry: { restartOnFailure: async () => started } })
+  if (consumer.events?.GROUP_JOIN && typeof consumer.on === 'function') {
+    consumer.on(consumer.events.GROUP_JOIN, ({ payload }) => producer.retainAssigned(payload?.memberAssignment))
+  }
   let started = false
   let healthy = false
   let runPromise
@@ -40,7 +41,7 @@ export function createKafkaLedgerRuntime({
     healthy = started && producerReady && groupJoined && !processingFailed && !terminalFailure
   }
 
-  async function persistMessage({ topic, partition, message }) {
+  async function persistMessage({ topic, partition, message, heartbeat = async () => {} }) {
     if (message.value === null) throw new Error("canonical topic must not contain tombstones")
     const event = validateCanonicalEvent(JSON.parse(message.value.toString("utf8")))
     const [keySourceId, keySourceEventId] = JSON.parse(message.key?.toString("utf8") ?? "null")
@@ -48,7 +49,8 @@ export function createKafkaLedgerRuntime({
       throw new Error("canonical Kafka key does not match CanonicalEvent identity")
     }
     const persisted = await repository.persist(event)
-    const transaction = await producer.transaction()
+    await heartbeat()
+    const transaction = await producer.transaction({ topic, partition })
     try {
       await transaction.send({
         topic: persistedTopic,
@@ -62,6 +64,7 @@ export function createKafkaLedgerRuntime({
           }),
         }],
       })
+      await heartbeat()
       await transaction.sendOffsets({
         consumerGroupId,
         topics: [{
@@ -72,7 +75,7 @@ export function createKafkaLedgerRuntime({
       await transaction.commit()
     } catch (error) {
       await transaction.abort().catch(() => {})
-      throw error
+      throw producer.recover(error)
     }
   }
 

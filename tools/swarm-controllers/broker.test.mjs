@@ -41,6 +41,28 @@ function fixture() {
   };
 }
 
+test('recovery broker rejects healthy, unknown, dependency outage, stale target and unconfirmed actions', async () => {
+  const c = {...config,recovery:{...config.recovery,enabled:true},evidence:{...config.evidence,recoveryTestRef:'local-fault-test-20261127'}};
+  const a = fixture(); a.dependencies=async()=>true;
+  const expected={serviceId:'service-id',serviceVersion:1,taskId:'1'.repeat(25)};
+  const request={method:'recover',expected};
+  await assert.rejects(dispatchBroker(c,a,request),/LIVE_RECOVERY_GUARD/);
+  a.health=async()=>({liveness:'alive',readiness:null});
+  await assert.rejects(dispatchBroker(c,a,request),/LIVE_RECOVERY_GUARD/);
+  a.health=async()=>({liveness:'alive',readiness:false});a.dependencies=async()=>false;
+  await assert.rejects(dispatchBroker(c,a,request),/LIVE_RECOVERY_GUARD/);
+  a.dependencies=async()=>true;
+  await assert.rejects(dispatchBroker(c,a,{...request,expected:{...expected,serviceVersion:2}}),/LIVE_RECOVERY_GUARD/);
+  await assert.rejects(dispatchBroker(config,a,request),/RECOVERY_ACTUATOR_NOT_ENABLED/);
+  a.forceUpdate=async()=>{};
+  await assert.rejects(dispatchBroker(c,a,request),/ACTUATOR_UNCONFIRMED/);
+  a.forceUpdate=async()=>a.scale(1);
+  const inspect=a.inspectService;
+  a.inspectService=async()=>({...await inspect(),UpdateStatus:{State:'updating'}});
+  assert.equal((await dispatchBroker(c,a,request)).accepted,true);
+  await assert.rejects(dispatchBroker(c,a,request),/LIVE_RECOVERY_GUARD/);
+});
+
 test('broker denies arbitrary Docker methods, foreign tasks and unreviewed release', async () => {
   const adapter = fixture();
   for (const method of ['containerCreate', 'removeStack', 'forceUpdate', 'exec']) {
@@ -109,7 +131,7 @@ test('controller client sends only bounded broker RPC, not Docker CLI commands',
   const client = brokerClient(config, 'http://swarm-scale-broker:32130/', token, transport);
   assert.deepEqual(await client.discover(), { service: 'observed' });
   assert.deepEqual(calls, [{ url: 'http://swarm-scale-broker:32130/v1/rpc', method: 'POST',
-    payload: { method: 'discover' } }]);
-  assert.throws(() => client.forceUpdate(), /RECOVERY_ACTUATOR_NOT_ENABLED/);
+    payload: { method: 'discover', service: 'canonical-normalizer' } }]);
+  await assert.rejects(client.forceUpdate(), /RECOVERY_ACTUATOR_NOT_ENABLED/);
   assert.throws(() => brokerClient(config, 'http://example.com:2375/', token), /Invalid private broker endpoint/);
 });

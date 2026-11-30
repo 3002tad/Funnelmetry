@@ -23,7 +23,7 @@ test('only sustained application readiness failure reserves Level-2 action', () 
 test('Swarm task/liveness failure, dependency outage and healthy probe never force update', () => {
   for (const extra of [{ running: false }, { runningReplicas: 0 }, { updating: true },
     { liveness: 'unknown' }, { liveness: 'failed' }, { dependenciesReady: false },
-    { readiness: true }, { observedAt: 0 }]) {
+    { readiness: true }, { readiness: null }, { observedAt: 0 }]) {
     let state = initialRecoveryState(config);
     for (const at of [20, 30]) {
       const result = evaluateRecovery(config, state, sample(at, extra), at);

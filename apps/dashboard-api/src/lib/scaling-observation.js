@@ -1,7 +1,7 @@
 import { open } from 'node:fs/promises'
 import { kafkaLag } from './kafka-lag.js'
 import { workerReadiness } from './worker-readiness.js'
-import { readControllerObservation } from './controller-observation.js'
+import { readControllerObservation, readControllerFleet } from './controller-observation.js'
 import { readWorkerTelemetry } from './worker-telemetry.js'
 
 // The API reads a bounded telemetry file; it never receives Docker access.
@@ -62,7 +62,8 @@ export function createScalingProbe({ env = process.env, lag = kafkaLag, workers 
         consumable_observed_at: consumableKnown ? runtime.observed_at : null,
         consumable_reason: consumableKnown ? k.reason : 'CONSUMABLE_LAG_UNVERIFIED' },
       readiness: { status: worker?.status ?? 'UNVERIFIED', ready: worker?.ready ?? null },
-      controller: await readControllerObservation(env, clock()) }
+      controller: await readControllerObservation(env, clock()),
+      worker_controllers: await readControllerFleet(env, clock()) }
   }
 }
 export const scalingObservation = createScalingProbe()

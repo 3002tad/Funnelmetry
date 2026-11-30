@@ -1,3 +1,4 @@
+import { lockTransactionKeys } from '../../shared/transaction-locks.mjs'
 import { createHash } from "node:crypto"
 import { validateCanonicalEvent } from "@funnelmetry/canonical-contract"
 import { classifyCanonicalEventArrival } from "@funnelmetry/time-semantics-contract"
@@ -217,6 +218,7 @@ export function createFunnelRepository({ pool, now = () => new Date().toISOStrin
       const client = await pool.connect()
       try {
         await client.query("BEGIN")
+        await lockTransactionKeys(client, [['funnel-journey', event.source_id, journeyId]])
         const profilesResult = await client.query(
           `SELECT DISTINCT p.*
              FROM funnel_profiles p
@@ -238,14 +240,22 @@ export function createFunnelRepository({ pool, now = () => new Date().toISOStrin
 
         for (const profileRow of profilesResult.rows) {
           const applied = await client.query(
-            `SELECT application_status FROM funnel_event_applications
+            `SELECT application_status, journey_id, handoff_updates, handoff_late_conversions FROM funnel_event_applications
               WHERE canonical_event_id = $1 AND funnel_profile_id = $2 AND profile_version = $3`,
             [event.canonical_event_id, profileRow.funnel_profile_id, profileRow.profile_version],
           )
           if (applied.rowCount === 1) {
+            const stored = applied.rows[0]
+            if (stored.journey_id !== journeyId || !Array.isArray(stored.handoff_updates) ||
+              !Array.isArray(stored.handoff_late_conversions)) {
+              throw new Error('Historical funnel handoff evidence unavailable or scope changed; explicit replay/rebuild required')
+            }
+            updates.push(...stored.handoff_updates)
+            lateConversions.push(...stored.handoff_late_conversions)
             duplicateProfiles += 1
             continue
           }
+          const updatesStart = updates.length, lateStart = lateConversions.length
           const profileIdentity = [profileRow.funnel_profile_id, profileRow.profile_version]
           const stepsResult = await client.query(
             `SELECT step_id, event_type, event_class FROM funnel_profile_steps
@@ -378,10 +388,12 @@ export function createFunnelRepository({ pool, now = () => new Date().toISOStrin
           }
           await client.query(
             `INSERT INTO funnel_event_applications (
-               canonical_event_id, funnel_profile_id, profile_version, journey_id, application_status, applied_at
-             ) VALUES ($1,$2,$3,$4,$5,$6)`,
+               canonical_event_id, funnel_profile_id, profile_version, journey_id, application_status, applied_at,
+               handoff_updates, handoff_late_conversions
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,
             [event.canonical_event_id, profile.funnel_profile_id, profile.profile_version, journeyId,
-              instancesResult.rowCount > 0 ? "APPLIED" : "NO_OPEN_INSTANCE", now()],
+              instancesResult.rowCount > 0 ? "APPLIED" : "NO_OPEN_INSTANCE", now(),
+              JSON.stringify(updates.slice(updatesStart)), JSON.stringify(lateConversions.slice(lateStart))],
           )
         }
         await client.query("COMMIT")

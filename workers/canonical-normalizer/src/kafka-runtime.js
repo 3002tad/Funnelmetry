@@ -1,3 +1,5 @@
+import { recoverPartitionError } from '../../shared/partition-producers.mjs'
+import { observeConsumerRecovery } from '../../shared/consumer-recovery-health.mjs'
 import { Kafka, logLevel, Partitioners } from "kafkajs"
 import { createHash } from "node:crypto"
 import { createNormalizer } from "./normalizer.js"
@@ -57,7 +59,17 @@ export function createKafkaNormalizerRuntime({
     await Promise.allSettled([...producers.values()].map((producer) => producer.disconnect()))
     producers.clear()
   }
-  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false })
+  const consumer = client.consumer({ groupId: consumerGroupId, readUncommitted: false,
+    retry: { restartOnFailure: async () => started } })
+  if (consumer.events?.GROUP_JOIN && typeof consumer.on === 'function') {
+    consumer.on(consumer.events.GROUP_JOIN, async ({ payload }) => {
+      for (const key of [...producers.keys()]) {
+        const separator = key.lastIndexOf(':');
+        const topic = key.slice(0, separator), partition = Number(key.slice(separator + 1));
+        if (!payload?.memberAssignment?.[topic]?.includes(partition)) await discardProducer(topic, partition);
+      }
+    })
+  }
   let started = false
   let healthy = false
   let runPromise
@@ -74,7 +86,7 @@ export function createKafkaNormalizerRuntime({
       transaction = await producer.transaction()
     } catch (error) {
       await discardProducer(topic, partition)
-      throw error
+      throw recoverPartitionError(error)
     }
     try {
       if (!isRunning() || isStale()) {
@@ -127,7 +139,7 @@ export function createKafkaNormalizerRuntime({
       await transaction.abort().catch(() => {})
       // A producer may have been fenced by a new owner. Never reuse it after an error.
       await discardProducer(topic, partition)
-      throw error
+      throw recoverPartitionError(error)
     }
   }
 
@@ -151,9 +163,8 @@ export function createKafkaNormalizerRuntime({
     healthy = false
     onError(error)
   }
-  if (consumer.events?.CRASH && typeof consumer.on === "function") {
-    consumer.on(consumer.events.CRASH, ({ payload }) => markFailed(payload?.error ?? new Error("canonical consumer crashed")))
-  }
+
+  observeConsumerRecovery(consumer, () => started, value => { healthy = value }, markFailed)
 
   return Object.freeze({
     isHealthy: () => healthy,
@@ -184,6 +195,7 @@ export function createKafkaNormalizerRuntime({
     async stop() {
       healthy = false
       if (!started) return
+      started = false
       await consumer.stop().catch(() => {})
       await Promise.allSettled([consumer.disconnect(), disconnectProducers()])
       await runPromise?.catch(() => {})

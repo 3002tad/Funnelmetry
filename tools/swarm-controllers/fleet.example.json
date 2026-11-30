@@ -1,0 +1,272 @@
+{
+  "version": 2,
+  "workers": [
+    {
+      "stack": "funnelmetry-live-review",
+      "service": "canonical-normalizer",
+      "image": "ghcr.io/3002tad/funnelmetry/handoff-workers@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "groupId": "funnelmetry-canonical-normalizer-v1",
+      "topic": "funnelmetry.raw.v1",
+      "cpuHeadroomNano": 2000000000,
+      "memoryHeadroomBytes": 2147483648,
+      "autoscale": {
+        "project": "funnelmetry-live-review",
+        "service": "canonical-normalizer",
+        "groupId": "funnelmetry-canonical-normalizer-v1",
+        "minReplicas": 1,
+        "maxReplicas": 2,
+        "upLag": "100",
+        "downLag": "5",
+        "upMemoryPercent": 80,
+        "downMemoryPercent": 60,
+        "upWindowMs": 60000,
+        "downWindowMs": 180000,
+        "cooldownMs": 300000,
+        "maxSampleAgeMs": 30000,
+        "maxGapMs": 120000,
+        "minSamples": 2
+      },
+      "recovery": {
+        "service": "canonical-normalizer",
+        "failureThreshold": 3,
+        "cooldownMs": 300000,
+        "windowMs": 1800000,
+        "maxAttempts": 2,
+        "startupGraceMs": 60000,
+        "maxSampleAgeMs": 30000
+      },
+      "topics": [
+        "funnelmetry.raw.v1"
+      ]
+    },
+    {
+      "stack": "funnelmetry-live-review",
+      "service": "canonical-ledger-writer",
+      "image": "ghcr.io/3002tad/funnelmetry/handoff-workers@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "groupId": "funnelmetry-canonical-ledger-v1",
+      "topic": "funnelmetry.canonical.v1",
+      "cpuHeadroomNano": 2000000000,
+      "memoryHeadroomBytes": 2147483648,
+      "autoscale": {
+        "project": "funnelmetry-live-review",
+        "service": "canonical-ledger-writer",
+        "groupId": "funnelmetry-canonical-ledger-v1",
+        "minReplicas": 1,
+        "maxReplicas": 2,
+        "upLag": "100",
+        "downLag": "5",
+        "upMemoryPercent": 80,
+        "downMemoryPercent": 60,
+        "upWindowMs": 60000,
+        "downWindowMs": 180000,
+        "cooldownMs": 300000,
+        "maxSampleAgeMs": 30000,
+        "maxGapMs": 120000,
+        "minSamples": 2
+      },
+      "recovery": {
+        "service": "canonical-ledger-writer",
+        "failureThreshold": 3,
+        "cooldownMs": 300000,
+        "windowMs": 1800000,
+        "maxAttempts": 2,
+        "startupGraceMs": 60000,
+        "maxSampleAgeMs": 30000
+      },
+      "topics": [
+        "funnelmetry.canonical.v1"
+      ]
+    },
+    {
+      "stack": "funnelmetry-live-review",
+      "service": "ingress-telemetry-writer",
+      "image": "ghcr.io/3002tad/funnelmetry/handoff-workers@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "groupId": "funnelmetry-ingress-telemetry-v1",
+      "topic": "funnelmetry.ingress.receipts.v1",
+      "cpuHeadroomNano": 2000000000,
+      "memoryHeadroomBytes": 2147483648,
+      "autoscale": {
+        "project": "funnelmetry-live-review",
+        "service": "ingress-telemetry-writer",
+        "groupId": "funnelmetry-ingress-telemetry-v1",
+        "minReplicas": 1,
+        "maxReplicas": 2,
+        "upLag": "100",
+        "downLag": "5",
+        "upMemoryPercent": 80,
+        "downMemoryPercent": 60,
+        "upWindowMs": 60000,
+        "downWindowMs": 180000,
+        "cooldownMs": 300000,
+        "maxSampleAgeMs": 30000,
+        "maxGapMs": 120000,
+        "minSamples": 2
+      },
+      "recovery": {
+        "service": "ingress-telemetry-writer",
+        "failureThreshold": 3,
+        "cooldownMs": 300000,
+        "windowMs": 1800000,
+        "maxAttempts": 2,
+        "startupGraceMs": 60000,
+        "maxSampleAgeMs": 30000
+      },
+      "topics": [
+        "funnelmetry.ingress.receipts.v1",
+        "funnelmetry.canonicalization.outcomes.v1"
+      ]
+    },
+    {
+      "stack": "funnelmetry-live-review",
+      "service": "traffic-source-writer",
+      "image": "ghcr.io/3002tad/funnelmetry/handoff-workers@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "groupId": "funnelmetry-traffic-source-raw-v1",
+      "topic": "funnelmetry.raw.v1",
+      "cpuHeadroomNano": 2000000000,
+      "memoryHeadroomBytes": 2147483648,
+      "autoscale": {
+        "project": "funnelmetry-live-review",
+        "service": "traffic-source-writer",
+        "groupId": "funnelmetry-traffic-source-raw-v1",
+        "minReplicas": 1,
+        "maxReplicas": 2,
+        "upLag": "100",
+        "downLag": "5",
+        "upMemoryPercent": 80,
+        "downMemoryPercent": 60,
+        "upWindowMs": 60000,
+        "downWindowMs": 180000,
+        "cooldownMs": 300000,
+        "maxSampleAgeMs": 30000,
+        "maxGapMs": 120000,
+        "minSamples": 2
+      },
+      "recovery": {
+        "service": "traffic-source-writer",
+        "failureThreshold": 3,
+        "cooldownMs": 300000,
+        "windowMs": 1800000,
+        "maxAttempts": 2,
+        "startupGraceMs": 60000,
+        "maxSampleAgeMs": 30000
+      },
+      "topics": [
+        "funnelmetry.raw.v1"
+      ]
+    },
+    {
+      "stack": "funnelmetry-live-review",
+      "service": "journey-processor",
+      "image": "ghcr.io/3002tad/funnelmetry/handoff-workers@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "groupId": "funnelmetry-journey-processor-v1",
+      "topic": "funnelmetry.canonical.persisted.v1",
+      "cpuHeadroomNano": 2000000000,
+      "memoryHeadroomBytes": 2147483648,
+      "autoscale": {
+        "project": "funnelmetry-live-review",
+        "service": "journey-processor",
+        "groupId": "funnelmetry-journey-processor-v1",
+        "minReplicas": 1,
+        "maxReplicas": 2,
+        "upLag": "100",
+        "downLag": "5",
+        "upMemoryPercent": 80,
+        "downMemoryPercent": 60,
+        "upWindowMs": 60000,
+        "downWindowMs": 180000,
+        "cooldownMs": 300000,
+        "maxSampleAgeMs": 30000,
+        "maxGapMs": 120000,
+        "minSamples": 2
+      },
+      "recovery": {
+        "service": "journey-processor",
+        "failureThreshold": 3,
+        "cooldownMs": 300000,
+        "windowMs": 1800000,
+        "maxAttempts": 2,
+        "startupGraceMs": 60000,
+        "maxSampleAgeMs": 30000
+      },
+      "topics": [
+        "funnelmetry.canonical.persisted.v1"
+      ]
+    },
+    {
+      "stack": "funnelmetry-live-review",
+      "service": "funnel-processor",
+      "image": "ghcr.io/3002tad/funnelmetry/handoff-workers@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "groupId": "funnelmetry-funnel-processor-v1",
+      "topic": "funnelmetry.journey.resolved.v1",
+      "cpuHeadroomNano": 2000000000,
+      "memoryHeadroomBytes": 2147483648,
+      "autoscale": {
+        "project": "funnelmetry-live-review",
+        "service": "funnel-processor",
+        "groupId": "funnelmetry-funnel-processor-v1",
+        "minReplicas": 1,
+        "maxReplicas": 2,
+        "upLag": "100",
+        "downLag": "5",
+        "upMemoryPercent": 80,
+        "downMemoryPercent": 60,
+        "upWindowMs": 60000,
+        "downWindowMs": 180000,
+        "cooldownMs": 300000,
+        "maxSampleAgeMs": 30000,
+        "maxGapMs": 120000,
+        "minSamples": 2
+      },
+      "recovery": {
+        "service": "funnel-processor",
+        "failureThreshold": 3,
+        "cooldownMs": 300000,
+        "windowMs": 1800000,
+        "maxAttempts": 2,
+        "startupGraceMs": 60000,
+        "maxSampleAgeMs": 30000
+      },
+      "topics": [
+        "funnelmetry.journey.resolved.v1"
+      ]
+    },
+    {
+      "stack": "funnelmetry-live-review",
+      "service": "kpi-projector",
+      "image": "ghcr.io/3002tad/funnelmetry/handoff-workers@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "groupId": "funnelmetry-kpi-projector-v1",
+      "topic": "funnelmetry.funnel.updated.v1",
+      "cpuHeadroomNano": 2000000000,
+      "memoryHeadroomBytes": 2147483648,
+      "autoscale": {
+        "project": "funnelmetry-live-review",
+        "service": "kpi-projector",
+        "groupId": "funnelmetry-kpi-projector-v1",
+        "minReplicas": 1,
+        "maxReplicas": 2,
+        "upLag": "100",
+        "downLag": "5",
+        "upMemoryPercent": 80,
+        "downMemoryPercent": 60,
+        "upWindowMs": 60000,
+        "downWindowMs": 180000,
+        "cooldownMs": 300000,
+        "maxSampleAgeMs": 30000,
+        "maxGapMs": 120000,
+        "minSamples": 2
+      },
+      "recovery": {
+        "service": "kpi-projector",
+        "failureThreshold": 3,
+        "cooldownMs": 300000,
+        "windowMs": 1800000,
+        "maxAttempts": 2,
+        "startupGraceMs": 60000,
+        "maxSampleAgeMs": 30000
+      },
+      "topics": [
+        "funnelmetry.funnel.updated.v1"
+      ]
+    }
+  ]
+}

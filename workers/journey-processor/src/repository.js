@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { lockTransactionKeys } from '../../shared/transaction-locks.mjs'
 import { validateCanonicalEvent } from "@funnelmetry/canonical-contract"
 import { extractJourneyEvidence } from "./evidence.js"
 
@@ -56,6 +57,10 @@ export function createJourneyRepository({ pool, now = () => new Date().toISOStri
       const client = await pool.connect()
       try {
         await client.query("BEGIN")
+        await lockTransactionKeys(client, [
+          ['journey-event', event.canonical_event_id],
+          ...evidence.map(item => ['journey-entity', event.source_id, item.entity_type, item.entity_key]),
+        ])
         const existingEvent = await client.query(
           `SELECT canonical_event_id, journey_id, link_method, link_confidence,
                   matched_entity_type, matched_entity_key, linked_at

@@ -1,4 +1,5 @@
 import { buildKpiSnapshot, hashKpiSnapshot } from "@funnelmetry/kpi-snapshot-contract"
+import { lockTransactionKeys } from '../../shared/transaction-locks.mjs'
 
 function iso(value) {
   return value === null ? null : new Date(value).toISOString()
@@ -12,11 +13,12 @@ export function createKpiRepository({ pool, now = () => new Date().toISOString()
         throw new Error("Complete KPI projection identity is required")
       }
       if (!Array.isArray(instanceIds)) throw new Error("instanceIds must be an array")
-      const uniqueInstanceIds = [...new Set(instanceIds)]
+      const uniqueInstanceIds = [...new Set(instanceIds)].sort()
       if (uniqueInstanceIds.length !== instanceIds.length) throw new Error("instanceIds must be unique")
       const client = await pool.connect()
       try {
         await client.query("BEGIN")
+        await lockTransactionKeys(client, [['kpi-trigger', triggerEventId]])
         const existing = await client.query(
           `SELECT journey_id, source_id, changed_instance_count, changed_instances, applied_at
              FROM kpi_projection_applications WHERE trigger_event_id = $1`,
