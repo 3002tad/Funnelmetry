@@ -25,7 +25,8 @@ export function inputTopics(config) {
 export function identityProbe(service) {
   const { prefix, fields } = workerContract(service);
   return `import {loadConfig} from '/workspace/workers/${service}/src/config.js';
-const loaded=loadConfig();const c=loaded.kafka||loaded;
+import {resolveSecretFiles} from '/workspace/infra/docker/swarm-entrypoint.mjs';
+const loaded=loadConfig(await resolveSecretFiles(process.env));const c=loaded.kafka||loaded;
 console.log(JSON.stringify({instanceId:c.instanceId,clientId:c.clientId,groupId:c.consumerGroupId,
 topic:c[${JSON.stringify(fields[0])}],topics:${JSON.stringify(fields)}.map(f=>c[f]),
 mode:process.env.${prefix}_INSTANCE_ID_MODE||'explicit'}));`;
@@ -36,7 +37,8 @@ export function dependencyProbe(service) {
   if (service === 'canonical-normalizer') return 'console.log(JSON.stringify({ready:true}))';
   return `import pg from '/workspace/workers/${service}/node_modules/pg/lib/index.js';
 import {loadConfig} from '/workspace/workers/${service}/src/config.js';
-const client=new pg.Client({...loadConfig().postgres,connectionTimeoutMillis:2500,query_timeout:2500});
+import {resolveSecretFiles} from '/workspace/infra/docker/swarm-entrypoint.mjs';
+const client=new pg.Client({...loadConfig(await resolveSecretFiles(process.env)).postgres,connectionTimeoutMillis:2500,query_timeout:2500});
 let ready=false;try{await client.connect();await client.query('SELECT 1');ready=true}catch{}finally{await client.end().catch(()=>{})}
 console.log(JSON.stringify({ready}));`;
 }
