@@ -15,9 +15,9 @@ import subprocess
 import time
 from urllib.request import Request, urlopen
 
-RELEASE = "demo-commerce-analysis@1.2.3"
-GUIDE_REVISION = "2026-12-01.1"
-DEFINITION_SHA = "b038c7b825c4183fceec1c23eee39087c51d852a887a1d5efe9589c938cd7e46"
+RELEASE = "demo-commerce-analysis@1.2.4"
+GUIDE_REVISION = "2026-12-01.2"
+DEFINITION_SHA = "47faadb3643405a7c9e3579b3e2a40280e6e02dc97a0ce9d8f7e77e5b0adad7e"
 API = "http://127.0.0.1:5670"
 PIPELINE = "http://127.0.0.1:31080"
 PIPELINE_HOST = os.environ.get("SWARM_PUBLIC_DOMAIN", "analyst.entidi.io.vn")
@@ -102,7 +102,7 @@ def guide(definition):
         "Always join synthetic assets with dataset_id plus entity key. Repeated catalog snapshots otherwise multiply rows.",
         "For PostgreSQL distinct entity counts across datasets use COUNT(DISTINCT (dataset_id, session_id)) or COUNT(DISTINCT (dataset_id, order_id)); do not drop dataset_id when IDs happen to be unique in one fixture.",
         "For synthetic session analysis use sessions(dataset_id, session_id, started_at), browser_events(dataset_id, session_id, event_type, occurred_at) and cart_links(dataset_id, session_id, cart_id, occurred_at). Count all sessions from sessions, not event rows. behavior_events_all combines synthetic and observed events but has no session_id.",
-        "funnelmetry_demo.orders has dataset_id, order_id, cart_id, created_at and reference_state, but no session_id. Counting order rows or ON rows needs no session join. For exploratory order/session association, join orders to cart_links on both dataset_id and cart_id, use a left join to measure unmatched orders, and count distinct (cart_links.dataset_id, cart_links.session_id). The semantic release does not publish a cart_links-to-orders relationship or a sequential conversion metric; verify coverage and ordering before making such a claim.",
+        "funnelmetry_demo.orders has dataset_id, order_id, cart_id, created_at and reference_state. Counting order rows or ON rows needs no session join. The exploratory cart_links-to-orders relationship below describes synthetic session association. A sequential conversion metric requires its own contract.",
         "Tên cột / schema terminology for this release: session time is funnelmetry_demo.sessions.started_at, not session_start. The order-line key is (dataset_id, order_id, line_id) in funnelmetry_demo.order_lines; order_line_id is not a published column. orders.session_id is not a published column either; the cart association described above is a separate exploratory relationship, not a renamed field or a certified funnel join.",
         "cart_links and browser context.cart_linked evidence associate a session with a cart; they do not prove an item was added. An addition requires the corresponding cart.item_added or ADD mutation. Keep the label session with a cart link when only a link was counted.",
         "Historical dataset_coverage has period_start, period_end, demo_status and scope_note. gap_dataset_coverage has dataset_id, demo_status, mismatched_domains and invalid_sessions; it does not have period_start, period_end or scope_note. Inspect the real schema before selecting other columns.",

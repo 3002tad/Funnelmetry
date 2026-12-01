@@ -15,7 +15,8 @@ spec.loader.exec_module(kb)
 class GuideReviewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.raw = (BASE / "demo-semantic-v1.2.3.json").read_bytes().replace(b"\r\n", b"\n")
+        version = kb.RELEASE.split("@", 1)[1]
+        cls.raw = (BASE / f"demo-semantic-v{version}.json").read_bytes().replace(b"\r\n", b"\n")
         cls.definition = json.loads(cls.raw)
         cls.assets = {a["view"]: a for a in cls.definition["assets"]}
         cls.content = kb.guide(cls.definition)
@@ -76,6 +77,22 @@ class GuideReviewTest(unittest.TestCase):
         self.assertIn("not sequential conversion", self.content)
         self.assertIn("strftime %U", self.content)
         self.assertIn("not significance tests", self.content)
+
+    def test_synthetic_ordered_cohort_uses_explicit_cart_bindings_and_mutation_time(self):
+        cart = self.assets["funnelmetry_demo.cart_changes"]
+        self.assertNotIn("session_id", cart["fields"])
+        bindings = {
+            relation["to"]: relation
+            for relation in self.definition["relationships"]
+            if relation["from"] == "cart_links"
+        }
+        for view in ("cart_changes", "orders"):
+            self.assertEqual(bindings[view]["keys"], ["dataset_id", "cart_id"])
+            self.assertIn("Synthetic exploration", bindings[view]["safe_aggregation"])
+        self.assertIn("the link may be recorded after it", self.content)
+        self.assertIn("ADD with before_quantity=0 and after_quantity>0", self.content)
+        self.assertIn("precedes order creation on the same bound cart", self.content)
+        self.assertIn("synthetic readiness and continuity of observed sources", self.content)
 
     def test_observed_overlap_and_synthetic_dates_have_distinct_sources(self):
         overlap = self.assets["funnelmetry_demo.gap_overlap_status"]

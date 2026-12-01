@@ -1,7 +1,7 @@
 // Publish an immutable demo semantic release after validating physical bindings.
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-const [command, version = '1.2.3'] = process.argv.slice(2)
+const [command, version = '1.2.4'] = process.argv.slice(2)
 const releases = {
   '1.0.0': { file: './demo-semantic-v1.json', sha256: '37649d69560cc9c7a3442ab20ba502a995bc274998e1b6901661bc7adb643e3e' },
   '1.1.0': { file: './demo-semantic-v1.1.json', sha256: 'f06625d65311170c0af26b9d1d1304fec6800b55c8a2d426743dce11d53c6f3a' },
@@ -9,8 +9,9 @@ const releases = {
   '1.2.1': { file: './demo-semantic-v1.2.1.json', sha256: 'a737fd85883270401c5bd78eae30ad71bc3a6d8329007c928a964f4b981669b4' },
   '1.2.2': { file: './demo-semantic-v1.2.2.json', sha256: '10f54c5bde61a5d74edbaa94833794501143ed0c1d46ee98a63fda27bacec521' },
   '1.2.3': { file: './demo-semantic-v1.2.3.json', sha256: 'b038c7b825c4183fceec1c23eee39087c51d852a887a1d5efe9589c938cd7e46' },
+  '1.2.4': { file: './demo-semantic-v1.2.4.json', sha256: '47faadb3643405a7c9e3579b3e2a40280e6e02dc97a0ce9d8f7e77e5b0adad7e' },
 }
-if (!['check','emit-sql'].includes(command) || !releases[version]) throw Error('usage: node demo-semantic-release.mjs check|emit-sql [1.0.0|1.1.0|1.2.0|1.2.1|1.2.2|1.2.3]')
+if (!['check','emit-sql'].includes(command) || !releases[version]) throw Error(`usage: node demo-semantic-release.mjs check|emit-sql [${Object.keys(releases).join('|')}]`)
 const file = await readFile(new URL(releases[version].file, import.meta.url))
 // Git may check out JSON with CRLF on Windows; pin canonical LF bytes.
 const raw = Buffer.from(file.toString('utf8').replaceAll('\r\n','\n'))
