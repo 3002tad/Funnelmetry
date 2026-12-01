@@ -15,9 +15,9 @@ import subprocess
 import time
 from urllib.request import Request, urlopen
 
-RELEASE = "demo-commerce-analysis@1.2.2"
-GUIDE_REVISION = "2026-11-21.1"
-DEFINITION_SHA = "10f54c5bde61a5d74edbaa94833794501143ed0c1d46ee98a63fda27bacec521"
+RELEASE = "demo-commerce-analysis@1.2.3"
+GUIDE_REVISION = "2026-12-01.1"
+DEFINITION_SHA = "b038c7b825c4183fceec1c23eee39087c51d852a887a1d5efe9589c938cd7e46"
 API = "http://127.0.0.1:5670"
 PIPELINE = "http://127.0.0.1:31080"
 PIPELINE_HOST = os.environ.get("SWARM_PUBLIC_DOMAIN", "analyst.entidi.io.vn")
@@ -96,7 +96,7 @@ def guide(definition):
         "This document is derived KB guidance. SQL must read the current PostgreSQL views.",
         "Bản đồ hành trình phiên / session journey view map: câu hỏi về phiên xem sản phẩm, phiên bắt đầu checkout, liên kết giỏ hàng và đơn hàng ON phải giữ grain riêng. Đếm tất cả phiên ở funnelmetry_demo.sessions(dataset_id, session_id, started_at). Đếm phiên xem sản phẩm ở funnelmetry_demo.browser_events(dataset_id, session_id, event_type, occurred_at) với event_type='behavior.product_viewed'; đếm phiên bắt đầu checkout cũng ở browser_events với event_type='checkout.started'. Đếm phiên liên kết giỏ ở funnelmetry_demo.cart_links(dataset_id, session_id, cart_id). Đếm bản ghi đơn và bản ghi ON ở funnelmetry_demo.orders(dataset_id, order_id, reference_state). funnelmetry_demo.behavior_events_all không có session_id nên không dùng view đó để đếm phiên. Đếm distinct theo cặp (dataset_id, session_id); các số ở grain khác nhau không tự chứng minh conversion tuần tự.",
         "For both synthetic periods, query funnelmetry_demo.dataset_coverage for historical seed and funnelmetry_demo.gap_dataset_coverage for gap seed; report each result separately. READY_FOR_DEMO verifies fixture counts and session bounds against its manifest, not observed coverage or a source lease.",
-        "funnelmetry_demo.gap_overlap_status reports observed events arriving inside synthetic dates, not gap seed quality. Do not claim a status for a view that was not queried.",
+        "For synthetic period comparisons, report each declared dataset window from the semantic release. The gap_overlap_status view has a separate purpose documented under Assets.",
         "Synthetic period: [2025-11-01, 2026-11-05) UTC. Browser observed rows are exposed from 2026-11-05 onward.",
         "Synthetic order/payment/fulfillment/price/stock/customer rows are scenario data, not observed Medusa history.",
         "Always join synthetic assets with dataset_id plus entity key. Repeated catalog snapshots otherwise multiply rows.",
@@ -128,6 +128,9 @@ def guide(definition):
             lines.append("  Event JSON fields (event-dependent): " + json.dumps(asset["payload_fields"], ensure_ascii=False))
         if asset.get("limitation"):
             lines.append(f"  Limitation: {asset['limitation']}.")
+    lines.append("Declared synthetic UTC intervals (start inclusive, end exclusive):")
+    for dataset in definition["datasets"]:
+        lines.append(f'- {dataset["dataset_id"]}: [{dataset["start"]}, {dataset["end_exclusive"]}).')
     lines.append("Relationships:")
     for rel in definition["relationships"]:
         lines.append(f"- {rel['from']} -> {rel['to']}: keys {', '.join(rel['keys'])}; {rel['cardinality']}; {rel['safe_aggregation']}.")

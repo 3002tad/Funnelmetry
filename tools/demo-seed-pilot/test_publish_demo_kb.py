@@ -15,7 +15,7 @@ spec.loader.exec_module(kb)
 class GuideReviewTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.raw = (BASE / "demo-semantic-v1.2.2.json").read_bytes().replace(b"\r\n", b"\n")
+        cls.raw = (BASE / "demo-semantic-v1.2.3.json").read_bytes().replace(b"\r\n", b"\n")
         cls.definition = json.loads(cls.raw)
         cls.assets = {a["view"]: a for a in cls.definition["assets"]}
         cls.content = kb.guide(cls.definition)
@@ -76,6 +76,14 @@ class GuideReviewTest(unittest.TestCase):
         self.assertIn("not sequential conversion", self.content)
         self.assertIn("strftime %U", self.content)
         self.assertIn("not significance tests", self.content)
+
+    def test_observed_overlap_and_synthetic_dates_have_distinct_sources(self):
+        overlap = self.assets["funnelmetry_demo.gap_overlap_status"]
+        self.assertEqual(overlap["id"], "asset.demo.gap_overlap_status@1.0.1")
+        self.assertIn("counts observed browser events by occurred_at", overlap["limitation"])
+        self.assertIn("does not compare the historical and gap synthetic datasets", self.content)
+        for d in self.definition["datasets"]:
+            self.assertIn(f'{d["dataset_id"]}: [{d["start"]}, {d["end_exclusive"]})', self.content)
 
 
 if __name__ == "__main__":
