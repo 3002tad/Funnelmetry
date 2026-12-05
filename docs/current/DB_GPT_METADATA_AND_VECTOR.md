@@ -17,10 +17,10 @@ calling an embedding model. A valid Pipeline session token is required when
 the DB-GPT identity boundary is enabled. The operator selects the matching KB
 space; automatic selection, invalidation and refresh are not implemented.
 
-The active demo semantic release is `demo-commerce-analysis@1.2.2`, definition
-SHA-256 `10f54c5bde61a5d74edbaa94833794501143ed0c1d46ee98a63fda27bacec521`.
-Derived guide revision `2026-11-21.1` is published as
-`funnelmetry-demo-1-2-2-71b20bc7fff5`, document ID 16, indexed `FINISHED`.
+The active demo semantic release is `demo-commerce-analysis@1.2.4`. On
+2026-12-05 the VPS indexed guide revision `2026-12-01.2` with
+`qwen3.7-text-embedding` in `funnelmetry-demo-1-2-4-ea0200edba16-emb-51e7f916e8`,
+document ID 19, status `FINISHED`.
 Retrieval returned the matching release marker; the publisher's read-only
 golden SQL check passed 15/15 on the VPS. Existing conversations retain their
 selected KB; select this matching version for new Agent evaluations. Publication
@@ -52,7 +52,11 @@ Active chat models are managed by the Admin provider UI under **Funnelmetry
 Qwen** (`custom/funnelmetry-qwen`), persisted in MySQL; model workers restore
 from model storage. `/etc/funnelmetry/ai-agent/dbgpt.toml` has no static LLM
 definitions. Its `default_llm` remains a preference, not a second model registry.
-The embedding definition `text-embedding-v3` remains unchanged.
+The VPS uses `qwen3.7-text-embedding` with 1,024-dimensional vectors. The demo
+publisher defaults to this model and uses a distinct KB space per embedding
+model and guide. Select the new space before retrieving in an existing chat.
+Spaces indexed with `text-embedding-v3` require reindexing before use with
+the new default embedding.
 
 The provider and usable chat API both expose nine models: `qwen3.7-plus`,
 `qwen3.6-plus`, `qwen3.6-flash`, `qwen3.8-27b`, `qwen3.5-flash`, `qwen3.6-27b`,

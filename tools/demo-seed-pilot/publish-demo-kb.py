@@ -18,6 +18,8 @@ from urllib.request import Request, urlopen
 RELEASE = "demo-commerce-analysis@1.2.4"
 GUIDE_REVISION = "2026-12-01.2"
 DEFINITION_SHA = "47faadb3643405a7c9e3579b3e2a40280e6e02dc97a0ce9d8f7e77e5b0adad7e"
+LEGACY_EMBEDDING_MODEL = "text-embedding-v3"
+DEFAULT_EMBEDDING_MODEL = "qwen3.7-text-embedding"
 API = "http://127.0.0.1:5670"
 PIPELINE = "http://127.0.0.1:31080"
 PIPELINE_HOST = os.environ.get("SWARM_PUBLIC_DOMAIN", "analyst.entidi.io.vn")
@@ -177,20 +179,29 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["check","publish","verify","list-old","prune-old"])
     parser.add_argument("--password-file", required=True)
-    parser.add_argument("--email", choices=["admin@example.local","analyst@example.local"],
-                        default="admin@example.local")
+    parser.add_argument("--email", default="admin@example.local")
+    parser.add_argument("--embedding-model", default=DEFAULT_EMBEDDING_MODEL,
+                        help="Embedding model configured in DB-GPT for indexing and retrieval")
     args = parser.parse_args()
+    embedding_model = args.embedding_model
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", embedding_model):
+        parser.error("invalid embedding model name")
     definition = read_release()
     content = guide(definition)
     digest = hashlib.sha256(content.encode()).hexdigest()
     release_version = RELEASE.rsplit("@", 1)[1]
     space_name = "funnelmetry-demo-" + release_version.replace(".", "-") + "-" + digest[:12]
     doc_name = "demo-commerce-analysis-" + release_version + "-" + digest[:12]
+    if embedding_model != LEGACY_EMBEDDING_MODEL:
+        # A new embedding model needs a separate index even when the guide is identical.
+        model_digest = hashlib.sha256(embedding_model.encode()).hexdigest()[:10]
+        space_name += "-emb-" + model_digest
     token = acquire_token(args.password_file, args.email)
     space = find_space(space_name, token)
     document = find_document(space_name, doc_name, token) if space else None
     if args.command == "check":
         print(json.dumps({"release_id":RELEASE,"kb_space":space_name,
+                          "embedding_model":embedding_model,
                           "document_status":document.get("status") if document else "MISSING"}))
         return
     if args.command in ("list-old", "prune-old"):
@@ -214,7 +225,8 @@ def main():
     if args.command == "publish":
         if not space:
             api("/api/v1/knowledge/space/add",{"name":space_name,"vector_type":"VectorStore",
-                "domain_type":"Normal","owner":"funnelmetry","desc":"Derived demo metadata "+digest,
+                "domain_type":"Normal","owner":"funnelmetry",
+                "desc":f"Derived demo metadata {digest} | embedding {embedding_model}",
                 "index_methods":["VectorStore"]},token)
             space = find_space(space_name,token)
         if not space:
@@ -225,7 +237,7 @@ def main():
             document = {"id":int(doc_id),"status":"TODO"}
         if document.get("status") not in ("RUNNING","FINISHED"):
             api(f"/api/v1/knowledge/{space_name}/document/sync",{
-                "doc_ids":[document["id"]],"model_name":"text-embedding-v3"},token)
+                "doc_ids":[document["id"]],"model_name":embedding_model},token)
         for _ in range(40):
             document = find_document(space_name,doc_name,token)
             if document and document.get("status")=="FINISHED":
@@ -246,6 +258,7 @@ def main():
             raise RuntimeError("knowledge retrieval did not return expected release marker")
         sql_count = verify_golden_sql(token)
     print(json.dumps({"release_id":RELEASE,"kb_space":space_name,
+                      "embedding_model":embedding_model,
                       "document_id":document["id"],"status":document["status"],
                       "retrieval":"PASS" if args.command=="verify" else "NOT_RUN",
                       "db_gpt_sql":f"{sql_count}/15 PASS" if args.command=="verify" else "NOT_RUN"}))
