@@ -46,6 +46,31 @@ Four older `funnelmetry-demo-*` spaces were removed at the operator's request;
 the current space above is retained. Historical chat text is unchanged, but old
 KB selections must be replaced with the retained space before further retrieval.
 
+## Structured Semantic Center
+
+DB-GPT can import the active demo catalog and reference-offer definition for
+`funnelmetry_handoff`. Apply the SQL from
+`node tools/demo-seed-pilot/demo-semantic-release.mjs emit-examples-sql 1.2.4`
+as the Pipeline database owner. The transaction checks the active release ID
+and SHA-256 before creating a read-only view of the 15 golden SQL examples.
+It does not load fixtures or change existing release definitions.
+
+In DB-GPT, an Admin can select **Sync Pipeline catalog** in Semantic Center.
+The importer verifies the asset fields against the connected PostgreSQL
+schema and copies the 17 asset definitions, 8 measures, 10 joins, 15 examples
+and the active reference-offer definition. Existing KB publication is
+independent. Repeating the same import keeps the metric versions and does not
+duplicate the records. Admins can delete semantic spaces whose datasource
+registration is missing. This removes only the corresponding DB-GPT records.
+
+On 2026-12-06 the VPS applied the example view and deployed the semantic
+overlay on DB-GPT `8efa10cf`. Two Admin imports of release `1.2.4` returned
+the same counts and metric versions. The Analyst API reported 24 tables/views,
+18 annotations, 8 measures, 10 joins, 15 examples and 6 rules, and resolved
+all eight published metric versions. Analyst management calls were denied.
+Admin deletion of the active Funnelmetry space was denied. Scoped deletion
+passed against isolated metadata, with the unused VPS space retained.
+
 ## Model management
 
 Active chat models are managed by the Admin provider UI under **Funnelmetry

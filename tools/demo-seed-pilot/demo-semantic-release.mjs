@@ -11,7 +11,7 @@ const releases = {
   '1.2.3': { file: './demo-semantic-v1.2.3.json', sha256: 'b038c7b825c4183fceec1c23eee39087c51d852a887a1d5efe9589c938cd7e46' },
   '1.2.4': { file: './demo-semantic-v1.2.4.json', sha256: '47faadb3643405a7c9e3579b3e2a40280e6e02dc97a0ce9d8f7e77e5b0adad7e' },
 }
-if (!['check','emit-sql'].includes(command) || !releases[version]) throw Error(`usage: node demo-semantic-release.mjs check|emit-sql [${Object.keys(releases).join('|')}]`)
+if (!['check','emit-sql','emit-examples-sql'].includes(command) || !releases[version]) throw Error(`usage: node demo-semantic-release.mjs check|emit-sql|emit-examples-sql [${Object.keys(releases).join('|')}]`)
 const file = await readFile(new URL(releases[version].file, import.meta.url))
 // Git may check out JSON with CRLF on Windows; pin canonical LF bytes.
 const raw = Buffer.from(file.toString('utf8').replaceAll('\r\n','\n'))
@@ -22,6 +22,35 @@ if (release.release_id !== `demo-commerce-analysis@${version}` || release.status
   release.assets.length !== 17 || release.golden_questions !== 15) throw Error('demo_semantic_release_invalid')
 if (command === 'check') { console.log(JSON.stringify({status:'PASS',release_id:release.release_id,sha256:digest,assets:release.assets.length}));process.exit(0) }
 const q = value => "'" + String(value).replaceAll("'","''") + "'"
+if (command === 'emit-examples-sql') {
+if (version !== '1.2.4') throw Error('demo_semantic_examples_release_not_supported')
+const goldenSql = await readFile(new URL('./demo-golden-v2.sql', import.meta.url), 'utf8')
+const exampleParts = goldenSql.split(/^-- (Q\d{2}) ([^\r\n]+)\r?\n/gm).slice(1)
+const examples = []
+for (let i = 0; i < exampleParts.length; i += 3) {
+  const [id, question, sql] = exampleParts.slice(i, i + 3)
+  examples.push({ id, question, sql: sql.trim() })
+}
+if (examples.length !== release.golden_questions ||
+    examples.some(({ id, sql }, i) => id !== `Q${String(i + 1).padStart(2, '0')}` ||
+      !/^(SELECT|WITH)\b/i.test(sql.replace(/^(?:--[^\r\n]*\r?\n\s*)+/, '')))) {
+  throw Error('demo_semantic_golden_examples_invalid')
+}
+process.stdout.write(`\\set ON_ERROR_STOP on
+BEGIN;
+DO $examples$ BEGIN IF NOT EXISTS (
+ SELECT 1 FROM funnelmetry_demo.semantic_release
+ WHERE release_id=${q(release.release_id)} AND sha256=${q(digest)} AND status='ACTIVE_DEMO'
+) THEN RAISE EXCEPTION 'active semantic release mismatch'; END IF; END $examples$;
+CREATE OR REPLACE VIEW funnelmetry_demo.semantic_examples AS
+ SELECT release_id, ${q(JSON.stringify(examples))}::jsonb AS examples
+ FROM funnelmetry_demo.semantic_release
+ WHERE release_id=${q(release.release_id)} AND sha256=${q(digest)};
+GRANT SELECT ON funnelmetry_demo.semantic_examples TO funnelmetry_ai_agent;
+COMMIT;
+`)
+process.exit(0)
+}
 const newerVersions = Object.keys(releases).slice(Object.keys(releases).indexOf(version) + 1)
 const newerReleaseGuard = newerVersions.length
   ? `EXISTS (SELECT 1 FROM funnelmetry_demo.semantic_releases WHERE release_id IN (${newerVersions.map(v => q(`demo-commerce-analysis@${v}`)).join(',')}))`
