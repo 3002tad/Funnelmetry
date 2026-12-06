@@ -23,7 +23,7 @@ Giữ nguyên số liệu và quyền đọc lịch sử. Không bật lại pro
 - `apps/dashboard-api/src/lib/v2-analytics-repository.js`: trả thời điểm ngừng activation.
 - `apps/dashboard-api/test/v2-analytics-repository.test.js`: kiểm tra profile disabled và enabled.
 - `apps/dashboard-web/src/lib/analytics-api.ts`: khai báo field tùy chọn để tương thích API cũ.
-- `apps/dashboard-web/src/ui-template/FunnelView.tsx`: trình bày ba trạng thái.
+- [FunnelView.tsx trong lịch sử Git](https://github.com/3002tad/Funnelmetry/blob/cecc09d/apps/dashboard-web/src/ui-template/FunnelView.tsx): trình bày ba trạng thái.
 - `apps/dashboard-web/test/funnel-browser.mjs`: thêm ba ca browser cho disabled, enabled và API cũ.
 - `tools/api-docs/public/openapi-v2.yaml`: mô tả trường API mới.
 

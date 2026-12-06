@@ -102,7 +102,7 @@ Danh sách **từng container, volume, network và image** nằm trong JSON inve
    vật lý/compatibility đang gắn slot, Kafka topic và offset. Không đổi ngầm
    tên topic, slot, epoch hoặc giả sử đổi tên tạo ra dữ liệu mới đầy đủ; nếu
    muốn tên sạch cần một profile/epoch versioned với snapshot/reconciliation.
-4. [`tools/medusa-reference-cdc-shadow`](../../../tools/medusa-reference-cdc-shadow)
+4. [`tools/medusa-reference-cdc-shadow`](../../../tools/archive/medusa-reference-cdc-shadow)
    gồm **cả** installer/monitor/quality scripts đang cần cho live lẫn fixture,
    probe và Compose clone lịch sử. Chuyển script live sang thư mục vận hành CDC
    chính, sửa hardcoded `funnelmetry_cdc_target_shadow_*` (nhất là

@@ -107,7 +107,7 @@ workload and recovery duration, then set slot cap and disk reserve from
 rounding and concurrent slots. No live PostgreSQL setting is changed by this
 shadow budget.
 
-The later [v2 semantic approval](../../../System_Backbone/docs/governance/REFERENCE_MEDUSA_ORDER_RECORDED_STATE_V2.md)
+The later [v2 semantic approval](../../../../System_Backbone/docs/governance/REFERENCE_MEDUSA_ORDER_RECORDED_STATE_V2.md)
 records these results as shadow evidence; it does not activate the candidate
 metadata or grant a live source cutover.
 

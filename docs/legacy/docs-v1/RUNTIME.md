@@ -236,7 +236,7 @@ curl -s -X POST "http://<WSL_IP>:31000/track" \
   -d '{"event_type":"page_view","anonymous_id":"t1","session_id":"s1","page_url":"/"}'
 ```
 
-**Dashboard Banner trống?** Cần `banner_impression` / `banner_click`. Id banner lấy từ `metadata.banner_id`, hoặc fallback `metadata.name` / `banner_name` (web-shop hay gửi `name` thay vì `banner_id`). Rebuild `dashboard-api` sau khi đổi query. Trên web-shop: `data-banner-id` + `initBannerTracking()` — [`sdk/browser-behavior-sdk`](../../../legacy/sdk/browser-behavior-sdk).
+**Dashboard Banner trống?** Cần `banner_impression` / `banner_click`. Id banner lấy từ `metadata.banner_id`, hoặc fallback `metadata.name` / `banner_name` (web-shop hay gửi `name` thay vì `banner_id`). Rebuild `dashboard-api` sau khi đổi query. Trên web-shop: `data-banner-id` + `initBannerTracking()` — [`sdk/browser-behavior-sdk`](https://github.com/3002tad/Funnelmetry/tree/cecc09d/legacy/sdk/browser-behavior-sdk).
 
 Test banner nhanh:
 

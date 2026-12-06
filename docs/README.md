@@ -9,4 +9,4 @@
 | Chi tiết component | [Apps](apps/), [workers](workers/), [analytics](analytics/), [infra](infra/), [tools](tools/), [packages](packages/), [integrations](integrations/) |
 | Lịch sử | [Archive/checkpoints](archive/README.md), [V1 legacy](legacy/README.md) |
 
-Thư mục gốc `docs/` chỉ giữ mục lục này. Báo cáo theo mốc và JSON kiểm kê CDC-14 nằm trong [`archive/checkpoints/`](archive/checkpoints/); chúng không phải trạng thái runtime tự cập nhật. Các tài liệu còn hiệu lực nằm trong [`current/`](current/).
+Báo cáo theo mốc và JSON kiểm kê CDC-14 nằm trong [`archive/checkpoints/`](archive/checkpoints/); chúng không phải trạng thái runtime tự cập nhật. Các tài liệu còn hiệu lực nằm trong [`current/`](current/).

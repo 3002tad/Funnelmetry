@@ -20,7 +20,7 @@ Cách triển khai hiện tại dùng trực tiếp HTML/CSS của mẫu, không
 
 - `apps/dashboard-web/src/ui-template/source/`: 12 file CSS Analyst/Admin sao chép nguyên byte từ hai thư mục mẫu; có SHA-256 trong `source-manifest.json`.
 - `scripts/build-template-css.mjs`: chỉ thêm namespace `tpl-`, scope theo vai trò và đổi tên CSS variables/keyframes để không xung đột Tailwind. Không chỉnh giá trị màu sắc, padding, kích thước hoặc breakpoint trong nguồn mẫu. Chạy tự động trước `npm run dev` và `npm run build`.
-- `ui-template/TemplateShell.tsx`, `ui-template/FunnelView.tsx` và các component trang dùng cấu trúc/class gốc chuyển thành JSX; React quản lý state, tab, form, modal và lọc dữ liệu.
+- [TemplateShell.tsx](../../apps/dashboard-web/src/ui-template/TemplateShell.tsx) và các component trang dùng cấu trúc/class gốc chuyển thành JSX; React quản lý state, tab, form, modal và lọc dữ liệu.
 - Đã xóa `src/styles.css` và `src/preview-alignment.css`. `foundation.css` chỉ giữ Tailwind, login và nền cho các inspector phụ còn dùng; `integration.css` chứa accessibility, binding React và trạng thái chưa có dữ liệu.
 - Giữ API client, đăng nhập, phiên, phân quyền và logic tính toán hiện có. Không nhúng prototype JavaScript, snapshot hoặc credential vào frontend.
 

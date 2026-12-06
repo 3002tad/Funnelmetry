@@ -29,7 +29,7 @@ Phiên Analyst trên `https://analyst.entidi.io.vn` đăng nhập thành công, 
 
 Bổ sung cảnh báo DEGRADED khi count >0 và hiển thị count Reconciling trong quality context. Đây là biểu diễn trạng thái API, không nâng quality gate. Nhánh retry projection đã type-check/build nhưng chưa có ca browser riêng cho lỗi projection.
 
-Các file sản phẩm sửa: `apps/dashboard-web/src/ui-template/FunnelView.tsx`, `apps/dashboard-web/src/ui-template/integration.css`, `apps/dashboard-web/src/features/funnels/FunnelsPage.tsx`. Thêm bộ kiểm thử `apps/dashboard-web/test/funnel-browser.mjs`.
+Các file sản phẩm sửa: [FunnelView.tsx trong lịch sử Git](https://github.com/3002tad/Funnelmetry/blob/cecc09d/apps/dashboard-web/src/ui-template/FunnelView.tsx), `apps/dashboard-web/src/ui-template/integration.css`, `apps/dashboard-web/src/features/funnels/FunnelsPage.tsx`. Thêm bộ kiểm thử `apps/dashboard-web/test/funnel-browser.mjs`.
 
 Không có migration, đổi event/metric contract hay thay dữ liệu lịch sử. API hiện có giữ nguyên. Không thay các chỉnh sửa đã tồn tại trong `DATA.md`, `SYSTEM.md`, `tools/cdc-operations/README.md`.
 

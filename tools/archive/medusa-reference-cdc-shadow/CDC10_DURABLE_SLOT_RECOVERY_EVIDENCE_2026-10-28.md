@@ -81,7 +81,7 @@ lost slot's offset or relabel the historical gap as complete.
 This candidate is not a live cutover. The later
 [second-loss, interrupted-snapshot and load-budget evidence](CDC10_SECOND_LOSS_SNAPSHOT_LOAD_BUDGET_2026-10-28.md)
 closes those **shadow** fault/measurement gates. DEC-119/135 subsequently approved
-the [v2 semantic contract](../../../System_Backbone/docs/governance/REFERENCE_MEDUSA_ORDER_RECORDED_STATE_V2.md)
+the [v2 semantic contract](../../../../System_Backbone/docs/governance/REFERENCE_MEDUSA_ORDER_RECORDED_STATE_V2.md)
 for shadow development. The metadata is still unpublished in the live Pipeline,
 and the production/flash-sale budget remains unverified. No source data was written to the live Pipeline, and
 no live Dashboard read path changed.

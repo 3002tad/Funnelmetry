@@ -67,5 +67,5 @@ this state fact. The native Backend Adapter remains live authority for
 
 Governance update 2026-10-27: DEC-119/135 approved the distinct reference
 semantic contract, metric and profile development ID in
-[Backbone](../../../System_Backbone/docs/governance/REFERENCE_MEDUSA_ORDER_RECORDED_STATE_V1.md).
+[Backbone](../../../../System_Backbone/docs/governance/REFERENCE_MEDUSA_ORDER_RECORDED_STATE_V1.md).
 This did not publish the shadow metadata or activate a live Funnel Profile.
