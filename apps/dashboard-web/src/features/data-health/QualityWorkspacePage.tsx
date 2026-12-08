@@ -36,7 +36,7 @@ export default function QualityWorkspacePage() {
     }
     const points = view === 'observed' ? (observed?.hourly ?? []).map(r => ({ date: r.bucket_start, total: r.canonical_events, other: r.non_authoritative_time })) : [...syntheticPoints.values()];
     const max = Math.max(1, ...points.flatMap(p => [p.total, p.other])), x = (i: number) => 50 + (points.length === 1 ? 375 : i * 750 / Math.max(1, points.length - 1)), y = (v: number) => 210 - v / max * 170;
-    return <div className="tpl-page quality-page"><PageHeader title="Chất lượng dữ liệu" description="Theo dõi chất lượng xử lý và đối soát dữ liệu." actions={<Button variant="outline" onClick={() => void (view === 'observed' ? health.refetch() : demo.refetch())}><RefreshCw size={14}/>Làm mới</Button>}/>
+    return <div className="tpl-page quality-page"><PageHeader title="Chất lượng dữ liệu" actions={<Button variant="outline" onClick={() => void (view === 'observed' ? health.refetch() : demo.refetch())}><RefreshCw size={14}/>Làm mới</Button>}/>
  {(view === 'observed' ? health.isError : demo.isError) && <p role="alert">Không tải được chất lượng dữ liệu. Hãy thử lại.</p>}
  {view === 'demo' && dataset === 'observed' && <div className="tpl-card tpl-empty">Chọn bộ dữ liệu minh họa để xem.</div>}
  {view === 'demo' && data && <><DesignStats items={[{ label: 'Nguồn gốc', value: 'Synthetic', detail: 'SYNTHETIC_BACKFILL' }, { label: 'Phạm vi', value: data.daily.length + ' ngày', detail: 'Ngày có bản ghi · UTC' }, { label: 'Domain có coverage record', value: data.coverage.length, detail: 'Có khai báo không có nghĩa đã đối soát' }, { label: 'Domain UNVERIFIED', value: data.coverage.filter(r => r.status === 'UNVERIFIED').length, detail: 'Chưa được xác minh' }]}/>
