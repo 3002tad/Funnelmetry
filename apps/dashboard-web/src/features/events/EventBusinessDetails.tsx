@@ -1,10 +1,11 @@
 import type { CanonicalEventItem } from '../../lib/analytics-api'
+import { eventName } from '../../lib/event-labels'
 
 export function EventBusinessDetails({ event }: { event: CanonicalEventItem }) {
   if (event.event_type === 'behavior.page_viewed') return null
   const details = event.business_details
   if (event.event_type === 'behavior.search_query_submitted') return <p className="mt-5">Từ khóa tìm kiếm: <strong>{details?.query_normalized || 'Chưa ghi nhận'}</strong></p>
-  if (event.event_type === 'payment.authorized') return <section className="mt-5"><h3>Thanh toán thành công</h3><p>Medusa đã xác nhận thanh toán cho đơn hàng {details?.order_id}.</p></section>
+  if (event.event_type === 'payment.authorized') return <section className="mt-5"><h3>{eventName(event.event_type)}</h3><p>Medusa đã tạo đơn hàng{details?.order_id ? ` ${details.order_id}` : ''} và chấp thuận thanh toán.</p></section>
   if (!details || !Object.keys(details).length) return <p className="mt-5 text-xs text-muted-foreground">Event này chưa có chi tiết sản phẩm/đơn hàng được cung cấp qua API.</p>
   const money = (value?: number) => value === undefined ? 'Chưa có' : `${value.toLocaleString('vi-VN')} minor${details.currency_code ? ` · ${details.currency_code}` : ' · chưa có loại tiền'}`
   const items = details.items ?? (details.product_id ? [details] : [])
