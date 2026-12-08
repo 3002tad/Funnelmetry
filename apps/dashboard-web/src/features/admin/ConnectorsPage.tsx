@@ -4,11 +4,12 @@ import { useAuth } from '../../auth/AuthContext'
 import { apiRequest } from '../../lib/api'
 import { Button } from '../../components/ui/button'
 import { PageHeader } from '../../components/ui/page'
+import { useConnectorReadiness } from './connector-readiness'
 type Cursor={connector_id:string;event_feed_id:string;after_seq:string;updated_at:string}
 export default function ConnectorsPage(){
   const {user}=useAuth();const [draft,setDraft]=useState(''),[filter,setFilter]=useState(''),[pages,setPages]=useState<Array<string|null>>([null])
   const after=pages[pages.length-1]
-  const readiness=useQuery({queryKey:['connector-readiness',user?.id],queryFn:({signal})=>apiRequest<{status:string;last_success_at:string|null;checked_at:string;reachable:boolean;error_present:boolean|null}>('/api/v2/admin/connector-readiness',{signal}),retry:false,gcTime:0})
+  const readiness=useConnectorReadiness(user?.id)
   const result=useQuery({queryKey:['connector-cursors',user?.id,filter,after],queryFn:({signal})=>{
     const params=new URLSearchParams();if(filter)params.set('connector_id',filter);if(after)params.set('after',after)
     return apiRequest<{items:Cursor[];next_after:string|null;checked_at:string}>(`/api/v2/admin/connectors?${params}`,{signal})

@@ -24,6 +24,11 @@ export default function ProductsWorkspacePage() {
     const start = Date.parse(from + ':00Z'), end = Date.parse(to + ':00Z'), valid = Number.isFinite(start) && Number.isFinite(end) && start < end && end - start <= 366 * 86400000;
     const detail = useQuery({ queryKey: ['price-interest', user?.id, sourceId, dataset, from, to, variantId, detailProduct], queryFn: ({ signal }) => fetchExploration(sourceId, dataset, { from: new Date(start).toISOString(), to: new Date(end).toISOString() }, variantId, signal, dataset === 'observed' ? detailProduct || undefined : undefined), enabled: valid && (!!variantId || (dataset === 'observed' && !!detailProduct)), retry: false, gcTime: 0 });
     const result = detail.isError ? undefined : detail.data, allPrices = result?.prices ?? [], contexts = [...new Set(allPrices.map(contextKey))], ctx = contexts.includes(context) ? context : contexts.find(c => c.endsWith(' · base')) || contexts[0], prices = allPrices.filter(p => contextKey(p) === ctx);
+    const currencyOf = (priceContext: string) => priceContext.split(' · ', 1)[0].toUpperCase();
+    const contextLabel = (priceContext: string) => {
+        const currency = currencyOf(priceContext);
+        return contexts.filter(item => currencyOf(item) === currency).length > 1 ? priceContext : currency;
+    };
     const at = (t: number) => { const rows = prices.filter(p => Date.parse(p.effective_at) <= t && (!p.valid_to || Date.parse(p.valid_to) > t)); return rows.length === 1 ? rows[0] : null; };
     const titles = productTitles(data), products = (data?.products ?? []).filter(p => (titles.get(p.product_id) || p.product_id).toLowerCase().includes(search.toLowerCase())).slice(0, 10), selected = data?.products.find(p => p.product_id === product);
     const choose = (id: string) => { setProduct(product === id ? '' : id); setVariant(''); setContext(''); };
@@ -49,14 +54,51 @@ export default function ProductsWorkspacePage() {
  </div><div><small>Lịch sử giá</small><strong>Chưa được thu thập</strong></div></div>}
  <>
  <div className="tpl-price-controls">{dataset === 'observed' && !!data?.products.length && <label>Sản phẩm<select value={detailProduct} onChange={e => { setProduct(e.target.value); setVariant(''); setContext(''); }}>{data.products.map(p => <option key={p.product_id} value={p.product_id}>{titles.get(p.product_id) || p.product_id}</option>)}</select></label>}
- {(dataset !== 'observed' || variants.length > 0) && <label>{dataset === 'observed' ? 'Biến thể' : 'Sản phẩm / variant'}<select value={variantId || ''} onChange={e => { setVariant(e.target.value); setContext(''); }}>{variants.map((v, i) => <option key={v.variant_id} value={v.variant_id}>{v.title} · variant {i + 1}</option>)}</select></label>}{dataset !== 'observed' && <label>Ngữ cảnh giá<select value={ctx || ''} onChange={e => setContext(e.target.value)}>{contexts.map(c => <option key={c}>{c}</option>)}</select></label>}<label>Từ thời điểm UTC<input aria-label="Từ thời điểm UTC" type="datetime-local" value={from} onChange={e => setFrom(e.target.value)}/></label><label>Đến trước thời điểm UTC<input aria-label="Đến trước thời điểm UTC" type="datetime-local" value={to} onChange={e => setTo(e.target.value)}/></label></div>
+ {(dataset !== 'observed' || variants.length > 0) && <label>{dataset === 'observed' ? 'Biến thể' : 'Sản phẩm / variant'}<select value={variantId || ''} onChange={e => { setVariant(e.target.value); setContext(''); }}>{variants.map((v, i) => <option key={v.variant_id} value={v.variant_id}>{v.title} · variant {i + 1}</option>)}</select></label>}{dataset !== 'observed' && <label>Ngữ cảnh giá<select value={ctx || ''} onChange={e => setContext(e.target.value)}>{contexts.map(c => <option key={c} value={c}>{contextLabel(c)}</option>)}</select></label>}<label>Từ thời điểm UTC<input aria-label="Từ thời điểm UTC" type="datetime-local" value={from} onChange={e => setFrom(e.target.value)}/></label><label>Đến trước thời điểm UTC<input aria-label="Đến trước thời điểm UTC" type="datetime-local" value={to} onChange={e => setTo(e.target.value)}/></label></div>
  {!valid && <p role="alert">Chọn khoảng thời gian hợp lệ, tối đa 366 ngày.</p>}{detail.isError && <p role="alert">Không tải được lịch sử giá. Hãy thử lại.</p>}{detail.isFetching && <p className="tpl-card-body tpl-semantic-footnote">Đang đọc giá và lượt xem…</p>}
- {result && valid && <><div className="tpl-price-summary">{[['Giá đầu khoảng', money(at(start))], ['Giá cuối khoảng', money(at(end - 1))], [variantId ? 'Lượt xem variant' : 'Lượt xem sản phẩm', number(result.daily.reduce((n, r) => n + Number(r.views), 0))], ['Mốc hiệu lực mới trong khoảng', prices.filter(p => Date.parse(p.effective_at) > start && Date.parse(p.effective_at) < end).length]].filter((_, index) => dataset !== 'observed' || index === 2).map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div><PriceChart prices={prices} daily={result.daily} start={start} end={end} showPrice={dataset !== 'observed'} context={ctx || 'Chưa có bản giá'}/>{dataset !== 'observed' && <details className="tpl-price-history"><summary>Xem {prices.length} bản ghi giá giao với khoảng đã chọn</summary><table><thead><tr><th>Từ UTC</th><th>Đến trước UTC</th><th>Giá</th></tr></thead><tbody>{prices.map((p, i) => <tr key={i}><td>{p.effective_at}</td><td>{p.valid_to || 'Không giới hạn'}</td><td>{money(p)}</td></tr>)}</tbody></table></details>}</>}
+ {result && valid && <><div className="tpl-price-summary">{[['Giá đầu khoảng', money(at(start))], ['Giá cuối khoảng', money(at(end - 1))], [variantId ? 'Lượt xem variant' : 'Lượt xem sản phẩm', number(result.daily.reduce((n, r) => n + Number(r.views), 0))], ['Mốc hiệu lực mới trong khoảng', prices.filter(p => Date.parse(p.effective_at) > start && Date.parse(p.effective_at) < end).length]].filter((_, index) => dataset !== 'observed' || index === 2).map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div><PriceChart prices={prices} daily={result.daily} start={start} end={end} showPrice={dataset !== 'observed'} context={ctx ? contextLabel(ctx) : 'Chưa có bản giá'}/>{dataset !== 'observed' && <PriceHistory prices={prices}/>}</>}
  {!variantId && !summary.isFetching && <div className="tpl-empty">{detailProduct ? 'Chưa ghi nhận mã biến thể để tra giá cho sản phẩm này.' : 'Không có dữ liệu biến thể trong khoảng đã chọn.'}</div>}
  </>
  </DesignCard>
  </div>;
 }
+const utcDateTime = new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+});
+
+function PriceHistory({ prices }: { prices: Price[] }) {
+    const numericStyle = { textAlign: 'right' } as const;
+    return <details className="tpl-price-history">
+        <summary>Xem lịch sử giá trong khoảng đã chọn ({prices.length} bản ghi)</summary>
+        {prices.length === 0 ? <p className="tpl-empty">Chưa có bản ghi giá trong khoảng này.</p> :
+            <table>
+                <thead><tr>
+                    <th scope="col">Có hiệu lực từ (UTC)</th>
+                    <th scope="col">Hết hiệu lực lúc (UTC)</th>
+                    <th scope="col" style={numericStyle}>Mức giá</th>
+                    <th scope="col" style={numericStyle}>So với bản ghi trước</th>
+                </tr></thead>
+                <tbody>{prices.map((price, index) => {
+                    const previous = prices[index - 1];
+                    const change = previous ? price.amount_minor - previous.amount_minor : null;
+                    return <tr key={index}>
+                        <td className="whitespace-nowrap tabular-nums"><time dateTime={price.effective_at}>{utcDateTime.format(new Date(price.effective_at))}</time></td>
+                        <td className="whitespace-nowrap tabular-nums">{price.valid_to ? <time dateTime={price.valid_to}>{utcDateTime.format(new Date(price.valid_to))}</time> : 'Không giới hạn'}</td>
+                        <td className="whitespace-nowrap font-semibold tabular-nums" style={numericStyle}>{money(price)}</td>
+                        <td className="whitespace-nowrap tabular-nums" style={numericStyle}>
+                            {change === null ? '—' : change === 0 ? 'Không đổi' :
+                                <Badge tone={change > 0 ? 'warning' : 'success'}>
+                                    {change > 0 ? 'Tăng' : 'Giảm'} {money({ ...price, amount_minor: Math.abs(change) })}
+                                </Badge>}
+                        </td>
+                    </tr>;
+                })}</tbody>
+            </table>}
+    </details>;
+}
+
 function PriceChart({ prices, daily, start, end, context, showPrice }: {
     showPrice: boolean;
     prices: Price[];
