@@ -4,8 +4,8 @@ import { EventEmitter } from 'node:events';
 export function recoverPartitionError(error) {
   let cause = error;
   while (cause?.cause) cause = cause.cause;
-  if (['INVALID_PRODUCER_EPOCH', 'PRODUCER_FENCED'].includes(cause?.type) || [47, 90].includes(cause?.code)) {
-    const retry = new Error('Partition producer fenced; rejoin before replay');
+  if (['INVALID_PRODUCER_EPOCH', 'INVALID_PRODUCER_ID_MAPPING', 'PRODUCER_FENCED'].includes(cause?.type) || [47, 49, 90].includes(cause?.code)) {
+    const retry = new Error('Partition producer identity invalid; recreate and rejoin before replay');
     retry.retriable = true;
     return retry;
   }

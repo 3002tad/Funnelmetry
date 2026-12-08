@@ -15,7 +15,7 @@ function normalizedResult() {
   }
 }
 
-function fakeKafka({ failCommit = false, failCommitAt = -1 } = {}) {
+function fakeKafka({ failCommit = false, failCommitAt = -1, expireFirstProducer = false } = {}) {
   const calls = []
   let eachBatch
   let finishRun
@@ -33,7 +33,12 @@ function fakeKafka({ failCommit = false, failCommitAt = -1 } = {}) {
         offsets: undefined,
         committed: false,
         aborted: false,
-        async send(value) { this.sends.push(value) },
+        async send(value) {
+          if (expireFirstProducer && producerConfigs.length === 1) {
+            throw Object.assign(new Error('expired producer'), { cause: { type: 'INVALID_PRODUCER_ID_MAPPING', code: 49 } })
+          }
+          this.sends.push(value)
+        },
         async sendOffsets(value) { this.offsets = value },
         async commit() {
           if (failCommit || transactions.indexOf(this) === failCommitAt) throw new Error("commit failed")
@@ -114,6 +119,21 @@ test("atomically writes canonical event, outcome and consumed offset", async () 
   assert.equal(kafka.calls.includes("consumer.run:autoCommit=false:autoResolve=false"), true)
   assert.equal(worker.isHealthy(), true)
   await worker.stop()
+})
+
+test('expired producer mapping retries the uncommitted batch with a fresh producer', async () => {
+  const kafka = fakeKafka({ expireFirstProducer: true })
+  const worker = runtime(kafka, { normalize: normalizedResult })
+  await worker.start()
+  try {
+    await assert.rejects(kafka.deliver(), error => error.retriable === true)
+    assert.equal(kafka.transactions[0].aborted, true)
+    assert.equal(kafka.transactions[0].committed, false)
+    assert.equal(kafka.transactions[0].offsets, undefined)
+    assert.deepEqual(await kafka.deliver(), ['7'])
+    assert.equal(kafka.producerConfigs.length, 2)
+    assert.equal(kafka.transactions[1].committed, true)
+  } finally { await worker.stop() }
 })
 
 test("atomically writes quarantine and terminal outcome for unsupported semantics", async () => {

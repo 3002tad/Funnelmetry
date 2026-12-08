@@ -63,5 +63,6 @@ test('partition producer IDs survive handoff, differ between partitions/groups a
   const original = new Error('business failure');
   assert.equal(a.recover(original), original);
   assert.equal(a.recover({ cause: { type: 'INVALID_PRODUCER_EPOCH', code: 47 } }).retriable, true);
+  assert.equal(a.recover({ cause: { cause: { type: 'INVALID_PRODUCER_ID_MAPPING', code: 49 } } }).retriable, true);
   await Promise.all([a.disconnect(), b.disconnect(), c.disconnect()]);
 });
