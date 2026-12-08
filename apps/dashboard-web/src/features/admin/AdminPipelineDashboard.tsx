@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import ProcessingPage from './ProcessingPage';
 import MonitoringAlerts from './MonitoringAlerts';
+import { hiddenOutcomesStorageKey, hiddenOutcomeTimes, readHiddenOutcomes } from './hidden-outcomes';
 type Workers = {
     reason?: string;
     workers: {
@@ -49,10 +50,28 @@ export default function AdminPipelineDashboard() {
     const snapshot = pipeline.isError ? undefined : pipeline.data, lagData = lag.isError ? undefined : lag.data;
     const ready = workerData?.workers?.filter(w => w.ready === true).length ?? 0, total = workerData?.workers?.length ?? 0;
     const degraded = workerData?.workers?.filter(w => w.ready === false).length ?? 0;
-    const refreshing = pipeline.isFetching || processing.isFetching || workers.isFetching || lag.isFetching;
     const uncertain = !workerData || !!workerData.reason || !total || workerData.workers?.some(w => w.ready === null);
     const unsupported = stageData?.stages.find(s => s.stage === 'unsupported')?.retained_count;
-    const needsMapping = unsupported != null && /^\d+$/.test(unsupported) && BigInt(unsupported) > 0n;
+    const totalUnsupported = unsupported != null && /^\d+$/.test(unsupported) ? BigInt(unsupported) : 0n;
+    const hidden = hiddenOutcomeTimes(readHiddenOutcomes(hiddenOutcomesStorageKey(user?.id)), analyticsSourceId);
+    const hiddenUnsupported = useQuery({
+        queryKey: ['admin-hidden-unsupported', user?.id, analyticsSourceId, hidden, stageData?.checked_at],
+        enabled: hidden.length > 0 && totalUnsupported > 0n,
+        queryFn: async ({ signal }) => {
+            const results = await Promise.allSettled(hidden.map(async ({ id, times }) => {
+                const params = new URLSearchParams({ source_id: analyticsSourceId, event_id: id });
+                const { outcome } = await apiRequest<{ outcome: { status: string; processed_at: string } | null }>(
+                    `/api/v2/admin/event-trace?${params}`, { signal });
+                return outcome?.status === 'unsupported' && times.includes(Date.parse(outcome.processed_at));
+            }));
+            return results.filter(result => result.status === 'fulfilled' && result.value).length;
+        },
+        retry: false,
+    });
+    const refreshing = pipeline.isFetching || processing.isFetching || workers.isFetching || lag.isFetching || hiddenUnsupported.isFetching;
+    const checkingHidden = hidden.length > 0 && totalUnsupported > 0n && hiddenUnsupported.isPending;
+    const visibleUnsupported = totalUnsupported - BigInt(hiddenUnsupported.data ?? 0);
+    const needsMapping = !checkingHidden && visibleUnsupported > 0n;
     return <div className="saas-overview">
       <header className="so-heading"><div><span className="so-eyebrow">WORKSPACE / ADMIN</span><h1>Tổng quan</h1><p>Mọi thứ bạn cần để quản lý hệ thống.</p></div><Button variant="outline" disabled={refreshing} onClick={() => { void pipeline.refetch(); void processing.refetch(); void workers.refetch(); void lag.refetch(); }}><RefreshCw size={16}/>Làm mới</Button></header>
       {(pipeline.isError || processing.isError || workers.isError || lag.isError) && <p role="alert" className="so-error">Một phần dữ liệu chưa đọc được. Hãy thử làm mới.</p>}
@@ -61,9 +80,9 @@ export default function AdminPipelineDashboard() {
           <section className="so-attention"><div className="so-section-title"><div><span className="so-eyebrow">ƯU TIÊN HÔM NAY</span><h2>Việc cần chú ý</h2></div><ShieldAlert size={23}/></div>
             {degraded > 0 && <Link className="so-task" to="/admin/recovery"><span className="so-task-icon amber"><Activity size={20}/></span><div><strong>{degraded} worker chưa sẵn sàng</strong><p>Kiểm tra trạng thái và khả năng phục hồi.</p></div><span className="so-task-go">Kiểm tra <span aria-hidden="true">↗</span></span></Link>}
             {uncertain && <Link className="so-task" to="/admin/recovery"><span className="so-task-icon amber"><Activity size={20}/></span><div><strong>Readiness chưa xác minh</strong><p>Xem các tín hiệu hiện có của worker.</p></div><span className="so-task-go">Kiểm tra ↗</span></Link>}
-            {needsMapping && <Link className="so-task" to="/admin/investigate"><span className="so-task-icon violet"><ShieldAlert size={20}/></span><div><strong>{unsupported} sự kiện chưa được hỗ trợ</strong><p>Mở truy vết để kiểm tra lý do xử lý.</p></div><span className="so-task-go">Xem sự kiện ↗</span></Link>}
+            {needsMapping && <Link className="so-task" to="/admin/investigate"><span className="so-task-icon violet"><ShieldAlert size={20}/></span><div><strong>{visibleUnsupported.toString()} sự kiện chưa được hỗ trợ</strong><p>Mở truy vết để kiểm tra lý do xử lý.</p></div><span className="so-task-go">Xem sự kiện ↗</span></Link>}
             {lagData?.status !== 'OBSERVED' && <button className="so-task" onClick={() => setTab('kafka')}><span className="so-task-icon"><ChartNoAxesCombined size={20}/></span><div><strong>Chưa có số đo Kafka lag</strong><p>{lagData?.reason || 'Chưa xác minh dữ liệu giám sát.'}</p></div><span className="so-task-go">Xem trạng thái ↓</span></button>}
-            {!degraded && !uncertain && !needsMapping && lagData?.status === 'OBSERVED' && <p className="so-empty">Chưa thấy mục cần chú ý trong các tín hiệu hiện có. Đây không phải xác nhận toàn tuyến.</p>}
+            {!degraded && !uncertain && !needsMapping && !checkingHidden && lagData?.status === 'OBSERVED' && <p className="so-empty">Chưa thấy mục cần chú ý trong các tín hiệu hiện có. Đây không phải xác nhận toàn tuyến.</p>}
           </section>
           <section className="so-runtime"><div className="so-section-title"><div><h2>Hoạt động hệ thống</h2><p>{snapshot ? `Cập nhật ${new Date(snapshot.checked_at).toLocaleString('vi-VN')}` : 'Đang chờ dữ liệu quan sát'}</p></div><Link to="/admin/scaling" className="so-inline-link">Xem tài nguyên ↗</Link></div>
             <div className="so-tabs" aria-label="Hoạt động hệ thống">{[['workers','Workers & xử lý'],['kafka','Kafka'],['alerts','Cảnh báo']].map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div>

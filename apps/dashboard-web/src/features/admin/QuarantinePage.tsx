@@ -6,6 +6,7 @@ import { apiRequest, analyticsSourceId } from '../../lib/api';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { DesignCard } from '../../components/ui/prototype';
+import { hiddenOutcomesStorageKey, readHiddenOutcomes } from './hidden-outcomes';
 type Outcome = {
     source_id: string;
     source_event_id: string;
@@ -17,20 +18,11 @@ type Outcome = {
 
 const outcomeKey = (row: Outcome) => JSON.stringify([row.source_id, row.source_event_id, row.processed_at]);
 
-function readHiddenOutcomes(key: string): Set<string> {
-    try {
-        const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-        return new Set(Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
-    } catch {
-        return new Set();
-    }
-}
-
 export default function QuarantinePage({ onTrace }: {
     onTrace?: (source: string, event: string) => void;
 }) {
     const { user } = useAuth(), [draft, setDraft] = useState(analyticsSourceId), [source, setSource] = useState(analyticsSourceId), [status, setStatus] = useState(''), [search, setSearch] = useState(''), [offset, setOffset] = useState(0);
-    const storageKey = `funnelmetry:hidden-outcomes:${user?.id ?? 'anonymous'}`;
+    const storageKey = hiddenOutcomesStorageKey(user?.id);
     const [hiddenSelection, setHiddenSelection] = useState<{ key: string; outcomes: Set<string> } | null>(null);
     const [showHidden, setShowHidden] = useState(false);
     const hidden = hiddenSelection?.key === storageKey ? hiddenSelection.outcomes : readHiddenOutcomes(storageKey);
