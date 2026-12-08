@@ -1,4 +1,4 @@
-import { dateWindow } from "./date-range"
+import { dateWindow, VIETNAM_OFFSET_MINUTES } from "./date-range"
 import { analyticsSourceId, apiRequest, ApiError } from "./api"
 
 export type QualityStatus = "PROVISIONAL" | "RECONCILING" | "RECONCILED" | "DEGRADED"
@@ -287,9 +287,9 @@ function cohortFromRange(range: string) {
   return new Date(Date.now() - days * 86_400_000).toISOString()
 }
 
-function scopeParams(range?: string) {
+function scopeParams(range?: string, offsetMinutes = 0) {
   const params = new URLSearchParams({ source_id: analyticsSourceId })
-  if (range) { const window = dateWindow(range); params.set("from", window.from); params.set("to", window.to) }
+  if (range) { const window = dateWindow(range, offsetMinutes); params.set("from", window.from); params.set("to", window.to) }
   return params
 }
 
@@ -332,7 +332,7 @@ export function fetchV2Journey(journeyId: string) {
 }
 
 export async function fetchV2Events(range: string, eventClass?: string, signal?: AbortSignal) {
-  const params = scopeParams(range)
+  const params = scopeParams(range, VIETNAM_OFFSET_MINUTES)
   params.set("limit", "200")
   if (eventClass) params.set("event_class", eventClass)
   const response = await apiRequest<{

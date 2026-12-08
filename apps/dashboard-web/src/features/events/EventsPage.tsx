@@ -9,6 +9,7 @@ import { Drawer } from "../../components/ui/drawer"
 import { EmptyState } from "../../components/ui/page"
 import { fetchV2Events, type CanonicalEventItem } from "../../lib/analytics-api"
 import { eventName } from "../../lib/event-labels"
+import { VIETNAM_TIME_ZONE } from "../../lib/date-range"
 import { ApiError } from "../../lib/api"
 import { useAuth } from "../../auth/AuthContext"
 import { EventBusinessDetails } from './EventBusinessDetails'
@@ -22,7 +23,7 @@ const classes = [
 
 function formatDate(value: string | null) {
   if (!value) return "—"
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(value))
+  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "medium", timeZone: VIETNAM_TIME_ZONE }).format(new Date(value)) + " UTC+7"
 }
 
 function eventTone(eventClass?: CanonicalEventItem["event_class"]) {

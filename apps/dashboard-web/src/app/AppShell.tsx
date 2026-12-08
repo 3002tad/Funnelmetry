@@ -1,5 +1,5 @@
 import { TemplateShell } from '../ui-template/TemplateShell'
-import { defaultDateRange } from "../lib/date-range"
+import { defaultDateRange, VIETNAM_OFFSET_MINUTES } from "../lib/date-range"
 import { DateRangePicker } from "../components/ui/date-range-picker"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -22,7 +22,8 @@ export function AppShell() {
   const navigate=useNavigate()
   const [collapsed,setCollapsed]=useState(false),[commandOpen,setCommandOpen]=useState(false),[command,setCommand]=useState(''),[notificationOpen,setNotificationOpen]=useState(false)
   const [menu, setMenu] = useState(false)
-  const [observedRange, setObservedRange] = useState(defaultDateRange)
+  const [observedRange, setObservedRange] = useState<string>()
+  const [openedAt] = useState(Date.now)
   const [demoRanges, setDemoRanges] = useState<Record<string,string>>({})
   const [datasetSelection, setDatasetSelection] = useState<{key:string; value:string} | null>(null)
   const [theme, setTheme] = useThemePreference()
@@ -41,7 +42,7 @@ export function AppShell() {
   })
   const entry = catalog.data?.items.find(item => item.id === dataset)
   const rangeKey = JSON.stringify([datasetKey,dataset])
-  let range = observedRange
+  let range = observedRange ?? defaultDateRange(new Date(openedAt + (location.pathname === "/events" ? VIETNAM_OFFSET_MINUTES * 60000 : 0)))
   if (demoActive && entry?.first_event_at && entry.last_event_at) {
     const [start,end] = defaultDateRange(new Date(entry.last_event_at)).split('/')
     const first = entry.first_event_at.slice(0,10)
