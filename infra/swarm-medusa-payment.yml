@@ -1,0 +1,24 @@
+# Overlay for swarm-cdc-live.yml. Apply migration 033 first. The Medusa URL
+# secret uses a SELECT-only role for payment_session, payment, order_payment_collection and order.
+services:
+  payment-authorization-publisher:
+    image: ${MEDUSA_PAYMENT_WORKERS_IMAGE:?Pin the pipeline-workers image containing the authorization publisher}
+    command: [node, /workspace/workers/canonical-ledger-writer/src/medusa-payment-publisher.js]
+    read_only: true
+    networks: [pipeline_data, source_cdc]
+    secrets: [pipeline_db_password, medusa_payment_read_url]
+    environment:
+      MEDUSA_READ_URL_FILE: /run/secrets/medusa_payment_read_url
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_CANONICAL: ${CDC_CANONICAL_TOPIC:?Match Pipeline canonical topic}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: funnelmetry_handoff
+      POSTGRES_USER: funnelmetry
+      POSTGRES_PASSWORD_FILE: /run/secrets/pipeline_db_password
+    deploy:
+      replicas: 1
+      restart_policy: {condition: any, delay: 10s}
+secrets:
+  medusa_payment_read_url:
+    external: true
+    name: ${MEDUSA_PAYMENT_READ_URL_SECRET:?Provide the read-only Medusa connection URL secret}

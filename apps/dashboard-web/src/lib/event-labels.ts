@@ -10,6 +10,7 @@ const eventNames: Record<string, string> = {
   "behavior.search_performed": "Tìm kiếm",
   "cart.item_added": "Thêm vào giỏ hàng",
   "checkout.started": "Bắt đầu thanh toán",
+  "payment.authorized": "Thanh toán thành công",
   "order.placed": "Đặt đơn hàng",
 }
 

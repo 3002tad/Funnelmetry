@@ -2,6 +2,13 @@
 export function eventBusinessDetails(eventType, input) {
   const data = input && typeof input === 'object' && !Array.isArray(input) ? input : {}
   const details = {}
+  if (eventType === 'behavior.search_query_submitted') {
+    const keyword = typeof data.query_normalized === 'string' ? data.query_normalized.trim() : ''
+    return keyword ? { query_normalized: keyword } : {}
+  }
+  if (eventType === 'payment.authorized') {
+    return typeof data.order_id === 'string' ? { order_id: data.order_id } : {}
+  }
   const idFields = ['product_id', 'variant_id', 'cart_id', 'order_id', 'line_item_id']
   const supported = ['behavior.product_viewed', 'cart.item_added', 'checkout.started', 'order.created', 'order.placed', 'order.accepted']
   if (!supported.includes(eventType)) return null

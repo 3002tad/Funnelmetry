@@ -13,11 +13,11 @@ export function DesignStats({ items }: {
     items: {
         label: string;
         value: ReactNode;
-        detail: string;
+        detail?: string;
         icon?: LucideIcon;
     }[];
 }) {
-    return <div className="tpl-stats">{items.map(({ label, value, detail, icon: Icon }) => <section className="tpl-card tpl-stat" key={label}><div className="tpl-stat-title">{label}{Icon && <span className="tpl-funnel-stat-icon"><Icon size={17}/></span>}</div><div className={`tpl-stat-value ${typeof value === "string" && value.length > 16 ? "tpl-stat-value-long" : ""}`}>{value}</div><span className="tpl-small tpl-muted">{detail}</span></section>)}</div>;
+    return <div className="tpl-stats">{items.map(({ label, value, detail, icon: Icon }) => <section className="tpl-card tpl-stat" key={label}><div className="tpl-stat-title">{label}{Icon && <span className="tpl-funnel-stat-icon"><Icon size={17}/></span>}</div><div className={`tpl-stat-value ${typeof value === "string" && value.length > 16 ? "tpl-stat-value-long" : ""}`}>{value}</div>{detail && <span className="tpl-small tpl-muted">{detail}</span>}</section>)}</div>;
 }
 export function ScopeMarker({ title, children }: {
     title: string;

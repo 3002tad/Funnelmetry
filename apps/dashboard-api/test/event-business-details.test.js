@@ -2,6 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { eventBusinessDetails } from '../src/lib/event-business-details.js'
 
+test('search and payment details expose only the normalized keyword or order ID', () => {
+  assert.deepEqual(eventBusinessDetails('behavior.search_query_submitted',
+    {query_normalized:'kiwi', raw_query:'private'}), {query_normalized:'kiwi'})
+  assert.deepEqual(eventBusinessDetails('behavior.search_query_submitted', {}), {})
+  assert.deepEqual(eventBusinessDetails('payment.authorized',
+    {order_id:'order_1', payment_session_id:'private'}), {order_id:'order_1'})
+})
+
 test('placement major-unit amounts remain decimal strings and never become minor units', () => {
   const result = eventBusinessDetails('order.placed', { order_id: 'order_1', total_amount: '20.00', amount_unit: 'major', amount_semantics: 'medusa.order.total', currency_code: 'eur', email: 'private', items: [{ product_id: 'prod_1', unit_price_amount: '10.00' }] })
   assert.equal(result.total_amount, '20.00')

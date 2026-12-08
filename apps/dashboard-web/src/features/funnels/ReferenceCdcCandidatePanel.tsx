@@ -23,7 +23,7 @@ export function ReferenceCdcCandidatePanel({sourceId,range}:{sourceId:string;ran
   ] : []
   return <section aria-label="Phễu CDC hiện hành" className="mt-5">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-      <div><h2 className="text-sm font-semibold">Hành trình mua sắm · trạng thái CDC hiện hành</h2><p className="mt-1 text-xs text-muted-foreground">Mỗi bước đếm hành trình, không phải lượt sự kiện hoặc số đơn hàng.</p></div>
+      <h2 className="text-sm font-semibold">Hành trình mua sắm · trạng thái CDC hiện hành</h2>
       <Button variant="outline" disabled={query.isFetching} onClick={()=>void query.refetch()}>Làm mới CDC reference</Button>
     </div>
     {query.isPending && <p role="status">Đang kiểm tra chất lượng dữ liệu…</p>}
@@ -31,16 +31,12 @@ export function ReferenceCdcCandidatePanel({sourceId,range}:{sourceId:string;ran
     {query.isError && !blocked && <p role="alert">Không đọc được trạng thái CDC hiện hành. Hãy thử làm mới; dữ liệu lịch sử không thay thế kết quả này.</p>}
     {data && t && <>
       <DesignStats items={[
-        {label:'Hành trình vào phễu',value:number(t.entrants),detail:'Theo lần xem sản phẩm đầu tiên',icon:Users},
-        {label:'Có đơn hiện còn ghi nhận',value:number(t.currently_recorded_journeys),detail:'Hành trình · trạng thái có thể giảm',icon:ShoppingBag},
-        {label:'Tỷ lệ có đơn hiện còn ghi nhận',value:percent(t.currently_recorded_journeys,t.entrants),detail:'So với hành trình vào phễu',icon:ChartNoAxesCombined},
-        {label:'Hành trình đã nối giỏ',value:data.linkage ? number(data.linkage.linked_entry_journeys) : '—',detail:'Có bằng chứng liên kết rõ ràng',icon:Link2},
+        {label:'Hành trình vào phễu',value:number(t.entrants),icon:Users},
+        {label:'Có đơn hiện còn ghi nhận',value:number(t.currently_recorded_journeys),icon:ShoppingBag},
+        {label:'Tỷ lệ có đơn hiện còn ghi nhận',value:percent(t.currently_recorded_journeys,t.entrants),icon:ChartNoAxesCombined},
+        {label:'Hành trình đã nối giỏ',value:data.linkage ? number(data.linkage.linked_entry_journeys) : '—',icon:Link2},
       ]}/>
 
-      <div className="tpl-card" style={{padding:16,marginBottom:16}}><Badge>Phễu hiện hành · {data.profile_version}</Badge>
-        {data.linkage && <p className="mt-2 text-xs">Đã nối {data.linkage.linked_entry_journeys} hành trình với giỏ. {data.linkage.entries_without_cart_context} hành trình chưa có bằng chứng nối giỏ; {data.linkage.ambiguous_carts} giỏ liên quan nhiều hành trình được loại khỏi các bước sau để tránh đếm nhầm.</p>}
-        <p className="mt-2 text-xs text-muted-foreground">Dữ liệu lịch sử chưa đầy đủ. Số liệu có thể thay đổi khi nhận thêm bằng chứng đến trễ.</p>
-      </div>
       <div className="tpl-funnel-chart-layout tpl-funnel-compact">
         <section className="tpl-card" aria-label="Biểu đồ phễu hiện hành"><div className="tpl-card-head"><h2>Hành trình mua sắm hiện tại</h2><Badge>CDC · {data.profile_version}</Badge></div>
           {!t.entrants && <p className="tpl-semantic-footnote">Chưa có hành trình trong khoảng đã chọn.</p>}
