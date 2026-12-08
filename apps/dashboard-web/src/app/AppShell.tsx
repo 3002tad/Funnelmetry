@@ -22,7 +22,8 @@ export function AppShell() {
   const navigate=useNavigate()
   const [collapsed,setCollapsed]=useState(false),[commandOpen,setCommandOpen]=useState(false),[command,setCommand]=useState(''),[notificationOpen,setNotificationOpen]=useState(false)
   const [menu, setMenu] = useState(false)
-  const [range, setRange] = useState(defaultDateRange)
+  const [observedRange, setObservedRange] = useState(defaultDateRange)
+  const [demoRanges, setDemoRanges] = useState<Record<string,string>>({})
   const [datasetSelection, setDatasetSelection] = useState<{key:string; value:string} | null>(null)
   const [theme, setTheme] = useThemePreference()
   const [themeSaving, setThemeSaving] = useState(false)
@@ -31,6 +32,26 @@ export function AppShell() {
   const datasetKey = `funnelmetry:dataset:${user?.id ?? 'anonymous'}:${analyticsSourceId}`
   const readDataset = () => { try { return localStorage.getItem(datasetKey) || 'observed' } catch { return 'observed' } }
   const dataset = user ? (datasetSelection?.key === datasetKey ? datasetSelection.value : readDataset()) : 'observed'
+  const demoActive = dataset !== 'observed' && ['/overview','/products','/data-health'].includes(location.pathname)
+  const catalog = useQuery({
+    queryKey: ['dataset-catalog',user?.id,analyticsSourceId],
+    queryFn: ({signal}) => apiRequest<{items:{id:string;first_event_at?:string;last_event_at?:string}[]}>(
+      '/api/v2/analytics/datasets?' + new URLSearchParams({source_id:analyticsSourceId}), {signal}),
+    enabled: demoActive, retry: false
+  })
+  const entry = catalog.data?.items.find(item => item.id === dataset)
+  const rangeKey = JSON.stringify([datasetKey,dataset])
+  let range = observedRange
+  if (demoActive && entry?.first_event_at && entry.last_event_at) {
+    const [start,end] = defaultDateRange(new Date(entry.last_event_at)).split('/')
+    const first = entry.first_event_at.slice(0,10)
+    range = [first > start ? first : start,end].join('/')
+  }
+  if (demoActive) range = demoRanges[rangeKey] ?? range
+  const setRange = (next:string) => {
+    if (demoActive) setDemoRanges(previous => ({...previous,[rangeKey]:next}))
+    else setObservedRange(next)
+  }
   const setDataset = (value: string) => {
     if (!user) return
     setDatasetSelection({key: datasetKey, value})
