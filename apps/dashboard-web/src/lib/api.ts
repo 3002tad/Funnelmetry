@@ -17,7 +17,7 @@ export function getToken() {
   try { return localStorage.getItem(TOKEN_KEY) } catch { return null }
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request(path: string, init: RequestInit = {}) {
   const token = getToken()
   const response = await fetch(`${dashboardApiUrl}${path}`, {
     ...init,
@@ -32,5 +32,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     const body = await response.json().catch(() => ({})) as { message?: string; error?: string }
     throw new ApiError(response.status, body.message || body.error || `Request failed (${response.status})`)
   }
-  return response.json() as Promise<T>
+  return response
+}
+
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await request(path, init)).json() as Promise<T>
+}
+
+export async function apiBlob(path: string, init?: RequestInit): Promise<Blob> {
+  return (await request(path, init)).blob()
 }

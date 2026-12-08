@@ -5,6 +5,51 @@ import jwt from 'jsonwebtoken'
 Object.assign(process.env,{PORT:'32000',CORS_ORIGIN_DASHBOARD:'http://localhost:5180',JWT_SECRET:'explorer-test-only',JWT_EXPIRES:'1h',DASHBOARD_ADMIN_EMAIL:'test@example.invalid',DASHBOARD_ADMIN_PASSWORD:'test',POSTGRES_HOST:'unused',POSTGRES_PORT:'5432',POSTGRES_DB:'unused',POSTGRES_USER:'unused',POSTGRES_PASSWORD:'unused',DASHBOARD_ENABLE_AI:'false',DASHBOARD_ENABLE_LEGACY:'false'})
 const {createDashboardExplorerRouter,parseExplorerQuery}=await import('../src/routes/dashboard-explorer.js')
 
+test('detailed CSV requires analytics access and emits only allowed columns', async () => {
+  const app = express()
+  let acquired = 0
+  app.use(createDashboardExplorerRouter({
+    execute: async () => [{ role: 'analyst', is_active: true, session_version: 1 }],
+    readOnly: work => {
+      acquired++
+      return work(async (sql, args) => {
+        if (sql.startsWith('DECLARE')) {
+          assert.match(sql, /FROM canonical_events e/)
+          assert.deepEqual(args, ['medusa-reference', '2026-12-07T00:00:00.000Z', '2026-12-08T00:00:00.000Z'])
+          return []
+        }
+        assert.equal(sql, 'FETCH FORWARD 1000 FROM analytics_event_export')
+        return [{
+          event_id: 'can_1', event_type: 'behavior.search_query_submitted',
+          occurred_at_utc: new Date('2026-12-07T10:00:00Z'),
+          search_keyword: '=1+1', private_payload: 'private-example',
+        }]
+      })
+    },
+  }))
+  const server = app.listen(0, '127.0.0.1')
+  await new Promise(resolve => server.once('listening', resolve))
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/api/v2/analytics/explorer/events.csv?source_id=medusa-reference&from=2026-12-07&to=2026-12-08`
+    const token = jwt.sign({ sub: 'owner', role: 'analyst', session_version: 1 }, process.env.JWT_SECRET)
+    const headers = { Authorization: `Bearer ${token}` }
+    assert.equal((await fetch(url)).status, 401)
+    assert.equal((await fetch(url + '&variant_id=v1', { headers })).status, 400)
+    assert.equal(acquired, 0)
+    const response = await fetch(url, { headers })
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type'), /^text\/csv/)
+    const csv = await response.text()
+    assert.match(csv, /"occurred_at_utc"/)
+    assert.match(csv, /"OBSERVED_SOURCE","medusa-reference","can_1","2026-12-07T10:00:00.000Z"/)
+    assert.match(csv, /"'=1\+1"/)
+    assert.doesNotMatch(csv, /private-example/)
+  } finally {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  }
+})
+
 test('observed exploration preserves aggregates, scopes session IDs and gates catalog descriptions',async()=>{
   let quality=true,installed=true,broken=false
   const app=express()

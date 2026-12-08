@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { query, repeatableReadOnlyTransaction } from '../db.js'
 import { requireAuth } from '../middleware/auth.js'
 import { requireLiveSession } from '../middleware/live-session.js'
@@ -7,6 +9,7 @@ import { parseV2AnalyticsQuery } from '../lib/v2-analytics-query.js'
 import { attachProductReferences } from '../lib/product-reference.js'
 import { config } from '../config.js'
 import { readObservedProductPrices } from '../lib/observed-product-prices.js'
+import { declareEventExport, fetchEventExportBatch, eventExportCsv } from '../lib/analytics-event-export.js'
 
 export const DEMO_DATASETS = ['demo-historical-100000-v2','demo-gap-20261101-20261105-v1','demo-historical-100000-v3-utm','demo-gap-20261101-20261105-v2-utm']
 export function parseExplorerQuery(input) {
@@ -22,6 +25,28 @@ export function parseExplorerQuery(input) {
 export function createDashboardExplorerRouter({execute=query,readOnly=repeatableReadOnlyTransaction,
   readCurrent=query,offerEnabled=config.features.cdcReferenceOffer}={}) {
   const router=Router()
+  router.get('/api/v2/analytics/explorer/events.csv', requireAuth, requireLiveSession(execute),
+    requireLivePermission('analytics.read', execute), async (req, res) => {
+      res.set('Cache-Control', 'no-store')
+      let scope
+      try {
+        scope = parseExplorerQuery(req.query)
+        if (scope.variant || scope.product) throw Error('invalid_export_filter')
+      } catch {
+        return res.status(400).json({ error: 'invalid_event_export_query' })
+      }
+      try {
+        await readOnly(async sql => {
+          await declareEventExport(scope, sql)
+          const firstBatch = await fetchEventExportBatch(sql)
+          if (res.destroyed) return
+          res.set('Content-Type', 'text/csv; charset=utf-8')
+          await pipeline(Readable.from(eventExportCsv(scope, firstBatch, sql)), res)
+        })
+      } catch {
+        if (!res.headersSent && !res.destroyed) res.status(503).json({ error: 'event_export_unavailable' })
+      }
+    })
   router.get('/api/v2/analytics/datasets',requireAuth,requireLiveSession(execute),requireLivePermission('analytics.read',execute),async(req,res)=>{
     res.set('Cache-Control','no-store')
     if(req.query.source_id!=='medusa-reference'||Object.keys(req.query).some(k=>k!=='source_id'))return res.status(400).json({error:'invalid_source'})

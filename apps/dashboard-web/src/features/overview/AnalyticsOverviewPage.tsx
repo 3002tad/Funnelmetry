@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router-dom';
 import { CalendarDays, ChartNoAxesCombined, Download, RefreshCw } from 'lucide-react';
 import type { ShellContext } from '../../app/AppShell';
@@ -10,28 +10,23 @@ import { PageHeader } from '../../components/ui/page';
 import { number } from '../../components/ui/prototype';
 import { fetchExploration, type Exploration } from '../../lib/exploration-api';
 import { dateWindow } from '../../lib/date-range';
-import { downloadCsv } from '../../lib/csv-export';
+import { apiBlob } from '../../lib/api';
+import { downloadFile } from '../../lib/csv-export';
 import { InsightDashboard } from './InsightDashboard';
 type Metric = 'views' | 'searches' | 'cart';
-function exportCsv(data: Exploration) {
-    const byDate = new Map(data.daily.map(row => [row.date, row]));
-    const start = new Date(data.window.from);
-    start.setUTCHours(0, 0, 0, 0);
-    const end = Date.parse(data.window.to);
-    const rows = [];
-    for (let time = start.getTime(); time < end; time += 86400000) {
-        const date = new Date(time).toISOString().slice(0, 10);
-        const row = byDate.get(date);
-        rows.push([date, row?.total, row?.views, row?.searches, row?.cart]);
-    }
-    downloadCsv('funnelmetry-activity.csv', ['date', 'total', 'views', 'searches', 'cart'], rows);
-}
 export function AnalyticsOverviewPage() {
     const { range, sourceId, dataset } = useOutletContext<ShellContext>(), { user } = useAuth();
     const [selected, setSelected] = useState<string | null>(null);
     const [comparing,setComparing] = useState(false);
     useEffect(() => setSelected(null), [dataset, sourceId, range]);
     const window = useMemo(() => dateWindow(range), [range]);
+    const eventExport = useMutation({
+        mutationFn: async (params: URLSearchParams) => {
+            const blob = await apiBlob(`/api/v2/analytics/explorer/events.csv?${params}`);
+            if (!blob.type.startsWith('text/csv')) throw Error('Unexpected event export content');
+            downloadFile(`funnelmetry-events-${params.get('dataset')}-${params.get('from')?.slice(0, 10)}.csv`, blob);
+        },
+    });
     const query = useQuery({ queryKey: ['exploration', user?.id, sourceId, dataset, window], queryFn: ({ signal }) => fetchExploration(sourceId, dataset, window, undefined, signal), retry: false, gcTime: 0 });
     const data = query.isError ? undefined : query.data;
     const rows = (data?.daily ?? []).filter(r => !selected || r.date.startsWith(selected));
@@ -50,7 +45,8 @@ export function AnalyticsOverviewPage() {
         { label: dataset === 'observed' ? 'Bắt đầu thanh toán' : 'Đơn hàng', value: dataset === 'observed' ? (data?.observed_activity ? eventCount(Number(data.observed_activity.checkout_events)) : 'Chưa đo') : number(data?.counts?.orders), detail: dataset === 'observed' ? 'Số sự kiện · xem trạng thái đơn CDC tại Hành trình chuyển đổi' : 'Không phải doanh thu' },
     ];
     return <div className="tpl-page overview-page overview-redesign">
-      <PageHeader title="Tổng quan" actions={<><Button variant="outline" disabled={query.isFetching} onClick={()=>void query.refetch()} aria-label="Làm mới"><RefreshCw size={15}/></Button><Button variant="outline" aria-expanded={comparing} onClick={()=>setComparing(!comparing)}>So sánh kỳ</Button><Button disabled={!data} onClick={()=>data&&exportCsv(data)}><Download size={14}/>Xuất dữ liệu</Button></>}/>
+      <PageHeader title="Tổng quan" actions={<><Button variant="outline" disabled={query.isFetching} onClick={()=>void query.refetch()} aria-label="Làm mới"><RefreshCw size={15}/></Button><Button variant="outline" aria-expanded={comparing} onClick={()=>setComparing(!comparing)}>So sánh kỳ</Button><Button disabled={!data || eventExport.isPending} onClick={() => eventExport.mutate(new URLSearchParams({ source_id: sourceId, dataset, ...window }))}><Download size={14}/>{eventExport.isPending ? 'Đang xuất CSV…' : 'Xuất sự kiện CSV'}</Button></>}/>
+      {eventExport.isError && <p role="alert">Không xuất được dữ liệu sự kiện. Hãy thử lại.</p>}
       {query.isError&&<p role="alert">Không tải được dữ liệu. Hãy thử lại.</p>}
       {query.isPending&&<div className="skeleton h-64"/>}
       {comparing&&<section className="overview-comparison"><div className="overview-section-label"><h2>So sánh theo thời gian</h2><Button variant="ghost" onClick={()=>setComparing(false)}>Đóng so sánh</Button></div><PeriodComparison key={dataset} sourceId={sourceId} dataset={dataset} anchor={data?.daily[data.daily.length - 1]?.date}/></section>}
