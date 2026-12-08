@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { createGzip } from 'node:zlib'
 import { query, repeatableReadOnlyTransaction } from '../db.js'
 import { requireAuth } from '../middleware/auth.js'
 import { requireLiveSession } from '../middleware/live-session.js'
@@ -41,7 +42,14 @@ export function createDashboardExplorerRouter({execute=query,readOnly=repeatable
           const firstBatch = await fetchEventExportBatch(sql)
           if (res.destroyed) return
           res.set('Content-Type', 'text/csv; charset=utf-8')
-          await pipeline(Readable.from(eventExportCsv(scope, firstBatch, sql)), res)
+          res.vary('Accept-Encoding')
+          const csv = Readable.from(eventExportCsv(scope, firstBatch, sql))
+          if (req.acceptsEncodings('gzip', 'identity') === 'gzip') {
+            res.set('Content-Encoding', 'gzip')
+            await pipeline(csv, createGzip(), res)
+          } else {
+            await pipeline(csv, res)
+          }
         })
       } catch {
         if (!res.headersSent && !res.destroyed) res.status(503).json({ error: 'event_export_unavailable' })
