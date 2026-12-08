@@ -1,6 +1,10 @@
 # Private monitoring overlay for one isolated Swarm stack. No public ports.
 version: '3.8'
 services:
+  dashboard-api:
+    environment:
+      DASHBOARD_PROMETHEUS_MONITORING_ENABLED: 'true'
+
   prometheus:
     image: ${MONITORING_PROMETHEUS_IMAGE:?Pin Prometheus digest}
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=1GB]
