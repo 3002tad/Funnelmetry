@@ -503,6 +503,26 @@ These are orchestration/tool changes, not new semantic definitions or a new KB
 release. No hard step limit, tool restriction, migration or live redeployment is
 part of this fix. Offline regressions establish tool behavior; they cannot prove
 that a paid model will always stop promptly or quantify the new token savings.
+
+### Checkout outcome proxy guide — source update 2026-12-08
+
+Derived guide revision `2026-12-08.1` clarifies source ranking, outcome horizons
+and missing-link separation without changing the pinned PostgreSQL semantic
+release. `tools/demo-seed-pilot/checkout-gap-recipe.sql` is a parameterized,
+read-only exploratory example: cohort start/end, dataset, observed-through cutoff
+and positive observation-hours must be explicitly selected within known coverage.
+It counts any recorded order in the outcome window, not payment or current ON.
+For an ON question, use a separately stated state filter. Missing links and
+immature cohorts are reported separately from the linked-session no-order proxy.
+Ranks by rate, no-order count and checkout volume are distinct; ties and raw
+NULL/empty source groups are retained. Neither recipe nor guide publishes a
+certified abandonment/conversion metric or restricts native SQL tools.
+
+DB-GPT source captures nested SQL predicates and rank expressions with artifacts
+and follow-up inventory. Metadata is observed SQL context, not inferred business
+authority. Guidance is prepared locally; publication and live LLM acceptance are
+pending. Offline KB/ranking checks and a real PostgreSQL read-only recipe run
+have passed; no data migration or LLM call was performed for this update.
 Targeted offline verification: 200 passed, 3 optional Docker tests skipped.
 
 Deployment completed 2026-11-24: DB-GPT `ad9ebfd0c5d817bdc76dd36b56c395fbf7b6c53f`

@@ -13,6 +13,13 @@ spec.loader.exec_module(kb)
 
 
 class GuideReviewTest(unittest.TestCase):
+    def test_retention_keeps_current_and_newest_previous_demo_only(self):
+        spaces=[{'name':'funnelmetry-demo-old','id':1}, {'name':'funnelmetry-demo-previous','id':2}, {'name':'unrelated','id':9}]
+        deleted,kept=kb.demo_space_retention(spaces,'funnelmetry-demo-new',2)
+        self.assertEqual(deleted,['funnelmetry-demo-old'])
+        self.assertEqual(kept,['funnelmetry-demo-new','funnelmetry-demo-previous'])
+        self.assertEqual(kb.demo_space_retention(spaces,'funnelmetry-demo-new',1)[0],['funnelmetry-demo-old','funnelmetry-demo-previous'])
+
     @classmethod
     def setUpClass(cls):
         version = kb.RELEASE.split("@", 1)[1]
@@ -77,6 +84,13 @@ class GuideReviewTest(unittest.TestCase):
         self.assertIn("not sequential conversion", self.content)
         self.assertIn("strftime %U", self.content)
         self.assertIn("not significance tests", self.content)
+
+    def test_checkout_proxy_keeps_missing_links_horizon_and_ranks_separate(self):
+        self.assertIn('Missing linkage is not observed abandonment', self.content)
+        self.assertIn('mature linked checkout sessions', self.content)
+        self.assertIn('observed-through cutoff', self.content)
+        self.assertIn('separate SQL ranks', self.content)
+        self.assertIn('without publishing an official metric', self.content)
 
     def test_synthetic_ordered_cohort_uses_explicit_cart_bindings_and_mutation_time(self):
         cart = self.assets["funnelmetry_demo.cart_changes"]

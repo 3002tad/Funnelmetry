@@ -16,7 +16,7 @@ import time
 from urllib.request import Request, urlopen
 
 RELEASE = "demo-commerce-analysis@1.2.4"
-GUIDE_REVISION = "2026-12-01.2"
+GUIDE_REVISION = "2026-12-08.1"
 DEFINITION_SHA = "47faadb3643405a7c9e3579b3e2a40280e6e02dc97a0ce9d8f7e77e5b0adad7e"
 LEGACY_EMBEDDING_MODEL = "text-embedding-v3"
 DEFAULT_EMBEDDING_MODEL = "qwen3.7-text-embedding"
@@ -111,6 +111,9 @@ def guide(definition):
         "Use event occurred_at, session started_at, order created_at, payment action_at and fulfillment occurred_at separately.",
         "Hourly/day-of-week semantics: the synthetic period boundaries above are UTC. An hour extracted without explicit timezone conversion must not be described as Vietnamese local customer time. Filtering boundaries and grouping must use the same declared timezone. A checkout.started event is a checkout start, not an abandonment fact. Time buckets can span unequal numbers of hours, so total occurrences and per-hour density are distinct measures. Independent session/event/order totals are not a linked sequential funnel.",
         "Search text is an independent demand signal. Observed search-to-cart has insufficient correlation.",
+        "Checkout outcome proxy: define the checkout-start cohort, dataset, timezone, linked session/cart keys, observation horizon and observed-through cutoff before comparing sources. A recorded order after checkout is not payment or completion. State whether any recorded order or only reference_state=ON is counted. Do not silently use all future orders for a monthly checkout cohort. A chosen horizon is an exploratory convention, not a certified business definition. Exclude insufficiently observed sessions from the rate denominator and report them separately.",
+        "Missing linkage is not observed abandonment: report awaiting-horizon sessions, mature sessions without a cart link, mature linked sessions without an order inside the horizon, and sessions with an order separately. For the linked-session no-order proxy, the denominator is mature linked checkout sessions and the numerator is their subset without an order. Report missing-link coverage against all checkout sessions separately; do not count tracking gaps as confirmed customer exits. Preserve this proxy label in the title, table, recommendations and final answer. A descriptive proxy can be analyzed without publishing an official metric; it is not a certified abandonment or conversion fact.",
+        "Source ranking: highest checkout volume, highest no-order count and highest no-order percentage are different criteria. Return separate SQL ranks for each requested criterion, retaining ties and NULL/empty source groups. Rank group rows before adding any total row, and identify the numerator/denominator/horizon associated with each percentage. A source leading checkout volume need not lead the count or percentage without an order. Recommendations are hypotheses for investigation, not causes established by this ranking.",
         "Synthetic payment CAPTURED and REFUNDED actions are supported; observed paid revenue has insufficient binding.",
         "Đơn vị tiền / monetary units: order_lines.unit_amount_minor, order_lines.line_total_minor and payments.amount_minor are minor currency units. The published value measures are grouped by currency; a sum across currencies is not a single comparable monetary amount. A minor-unit number is not already a major-unit price. A display conversion requires the currency and its exponent; this guide does not declare a universal divide-by-100 rule. Ordered line value, CAPTURED and REFUNDED are distinct measures, and reference_state=ON does not replace any of them.",
         "Stocked minus reserved is a physical scenario position, not a sellable Medusa stock measure.",
@@ -141,6 +144,23 @@ def guide(definition):
     for measure in definition["measures"]:
         lines.append(f"- {measure['id']}: {measure['expression']} on {measure['asset']}; {measure['unit']}.")
     return "\n".join(lines) + "\n"
+
+
+def demo_space_retention(spaces, current, keep_latest):
+    """Keep the indexed current guide and the newest previous demo revisions."""
+    if keep_latest < 1:
+        raise ValueError("keep_latest must be positive")
+    candidates = [s for s in spaces if isinstance(s.get("name"), str)
+                  and s["name"].startswith("funnelmetry-demo-") and s["name"] != current]
+    def order(space):
+        created = str(space.get("gmt_created") or space.get("created_at") or "")
+        identifier = int(space.get("id") or 0)
+        if not created and not identifier and keep_latest > 1:
+            raise ValueError("cannot determine creation order of demo KB")
+        return created, identifier
+    candidates.sort(key=order, reverse=True)
+    retained = {current, *(s["name"] for s in candidates[:keep_latest-1])}
+    return sorted({s["name"] for s in candidates} - retained), sorted(retained)
 
 def verify_golden_sql(token):
     base = Path(__file__).resolve().parent
@@ -180,10 +200,14 @@ def main():
     parser.add_argument("command", choices=["check","publish","verify","list-old","prune-old"])
     parser.add_argument("--password-file", required=True)
     parser.add_argument("--email", default="admin@example.local")
+    parser.add_argument("--keep-latest", type=int, default=1,
+                        help="Number of demo KB revisions to retain when pruning")
     parser.add_argument("--embedding-model", default=DEFAULT_EMBEDDING_MODEL,
                         help="Embedding model configured in DB-GPT for indexing and retrieval")
     args = parser.parse_args()
     embedding_model = args.embedding_model
+    if args.keep_latest < 1:
+        parser.error("--keep-latest must be positive")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", embedding_model):
         parser.error("invalid embedding model name")
     definition = read_release()
@@ -208,10 +232,7 @@ def main():
         if not document or document.get("status") != "FINISHED":
             raise RuntimeError("current knowledge document must be indexed before pruning")
         spaces = api("/api/v1/knowledge/space/list", {}, token)
-        old = sorted({item["name"] for item in spaces
-                      if isinstance(item.get("name"), str)
-                      and item["name"].startswith("funnelmetry-demo-")
-                      and item["name"] != space_name})
+        old, retained = demo_space_retention(spaces, space_name, args.keep_latest)
         if args.command == "prune-old":
             for name in old:
                 api("/api/v1/knowledge/space/delete", {"name": name}, token)
@@ -220,7 +241,8 @@ def main():
             if space_name not in remaining or any(name in remaining for name in old):
                 raise RuntimeError("knowledge space cleanup did not converge")
         print(json.dumps({"release_id": RELEASE, "kb_space": space_name,
-                          "old_spaces": old, "deleted": args.command == "prune-old"}))
+                          "old_spaces": old, "retained_spaces": retained,
+                          "deleted": args.command == "prune-old"}))
         return
     if args.command == "publish":
         if not space:
