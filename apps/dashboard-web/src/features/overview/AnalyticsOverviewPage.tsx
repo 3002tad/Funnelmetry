@@ -10,9 +10,22 @@ import { PageHeader } from '../../components/ui/page';
 import { number } from '../../components/ui/prototype';
 import { fetchExploration, type Exploration } from '../../lib/exploration-api';
 import { dateWindow } from '../../lib/date-range';
+import { downloadCsv } from '../../lib/csv-export';
 import { InsightDashboard } from './InsightDashboard';
 type Metric = 'views' | 'searches' | 'cart';
-function exportCsv(data: Exploration) { const blob = new Blob(['date,total,views,searches,cart\n' + data.daily.map(r => [r.date, r.total, r.views, r.searches, r.cart].join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }); const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'funnelmetry-activity.csv'; a.click(); URL.revokeObjectURL(url); }
+function exportCsv(data: Exploration) {
+    const byDate = new Map(data.daily.map(row => [row.date, row]));
+    const start = new Date(data.window.from);
+    start.setUTCHours(0, 0, 0, 0);
+    const end = Date.parse(data.window.to);
+    const rows = [];
+    for (let time = start.getTime(); time < end; time += 86400000) {
+        const date = new Date(time).toISOString().slice(0, 10);
+        const row = byDate.get(date);
+        rows.push([date, row?.total, row?.views, row?.searches, row?.cart]);
+    }
+    downloadCsv('funnelmetry-activity.csv', ['date', 'total', 'views', 'searches', 'cart'], rows);
+}
 export function AnalyticsOverviewPage() {
     const { range, sourceId, dataset } = useOutletContext<ShellContext>(), { user } = useAuth();
     const [selected, setSelected] = useState<string | null>(null);
