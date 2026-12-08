@@ -47,6 +47,19 @@ services:
     environment:
       DASHBOARD_ENABLE_QWEN: 'true'
       DASHBOARD_ENABLE_POLARS: 'true'
+      DASHBOARD_KAFKA_LAG_ENABLED: 'true'
+      DASHBOARD_KAFKA_LAG_BROKERS: kafka:9092
+      DASHBOARD_KAFKA_LAG_TARGETS_JSON: >-
+        [
+          {"group_id":"funnelmetry-canonical-normalizer-v1","topic":"funnelmetry.raw.v1"},
+          {"group_id":"funnelmetry-canonical-ledger-v1","topic":"funnelmetry.canonical.v1"},
+          {"group_id":"funnelmetry-ingress-telemetry-v1","topic":"funnelmetry.ingress.receipts.v1"},
+          {"group_id":"funnelmetry-ingress-telemetry-v1","topic":"funnelmetry.canonicalization.outcomes.v1"},
+          {"group_id":"funnelmetry-traffic-source-raw-v1","topic":"funnelmetry.raw.v1"},
+          {"group_id":"funnelmetry-journey-processor-v1","topic":"funnelmetry.canonical.persisted.v1"},
+          {"group_id":"funnelmetry-funnel-processor-v1","topic":"funnelmetry.journey.resolved.v1"},
+          {"group_id":"funnelmetry-kpi-projector-v1","topic":"funnelmetry.funnel.updated.v1"}
+        ]
       DASHSCOPE_API_KEY_FILE: /run/secrets/dashscope_api_key
       DASHSCOPE_BASE_URL: ${SWARM_DASHSCOPE_BASE_URL:?Set reviewed Qwen endpoint}
       DASHSCOPE_TIMEOUT_MS: '15000'
