@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { paymentCdcColumns, paymentCdcPrefix, paymentCdcTopics } from '../workers/shared/medusa-payment-cdc.mjs'
 
 const publication = 'funnelmetry_payment_authorized_v1'
@@ -18,6 +19,10 @@ const kafka = container('funnelmetry_vps_live_kafka.')
 const endpoint = 'http://127.0.0.1:8083/connectors'
 const curl = (args, input) => docker(['exec','-i',connect,'curl','-fsS',...args],input)
 const tables = Object.entries(paymentCdcColumns)
+const topicDefaults = {
+  'topic.creation.default.replication.factor':'1',
+  'topic.creation.default.partitions':'1',
+}
 
 for (const topic of paymentCdcTopics) {
   docker(['exec',kafka,'/opt/kafka/bin/kafka-topics.sh','--bootstrap-server','localhost:9092',
@@ -53,12 +58,31 @@ if (!JSON.parse(curl([endpoint])).includes(connector)) {
         'snapshot.mode':'initial','snapshot.locking.mode':'none','tasks.max':'1',
         'key.converter':'org.apache.kafka.connect.json.JsonConverter','key.converter.schemas.enable':'false',
         'value.converter':'org.apache.kafka.connect.json.JsonConverter','value.converter.schemas.enable':'false',
-        'topic.creation.enable':'false',
+        ...topicDefaults,
       },
     }))
   } catch {
     throw Error('Could not provision the restricted Medusa payment connector. Check Docker and Connect status.')
   }
+} else {
+  const path = `${endpoint}/${connector}/config`
+  const config = JSON.parse(curl([path]))
+  if (Object.entries(topicDefaults).some(([key,value])=>config[key]!==value)) {
+    try {
+      curl(['-X','PUT','-H','Content-Type: application/json','--data-binary','@-',path],
+        JSON.stringify({...config,...topicDefaults}))
+    } catch { throw Error('Could not update payment connector topic defaults') }
+  }
 }
-const status = JSON.parse(curl([`${endpoint}/${connector}/status`]))
-console.log(JSON.stringify({connector:status.connector.state,tasks:status.tasks.map(t=>t.state)}))
+for (let attempt=0; attempt<20; attempt++) {
+  const status = (() => {
+    try { return JSON.parse(curl([`${endpoint}/${connector}/status`])) }
+    catch { return null }
+  })()
+  if (status?.connector.state==='RUNNING' && status.tasks.length && status.tasks.every(t=>t.state==='RUNNING')) {
+    console.log(JSON.stringify({connector:status.connector.state,tasks:status.tasks.map(t=>t.state)}))
+    process.exit(0)
+  }
+  await delay(1000)
+}
+throw Error('Payment connector and task did not become RUNNING')
