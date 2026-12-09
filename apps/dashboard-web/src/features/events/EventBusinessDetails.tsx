@@ -6,7 +6,7 @@ export function EventBusinessDetails({ event }: { event: CanonicalEventItem }) {
   const details = event.business_details
   if (event.event_type === 'behavior.search_query_submitted') return <p className="mt-5">Từ khóa tìm kiếm: <strong>{details?.query_normalized || 'Chưa ghi nhận'}</strong></p>
   if (event.event_type === 'payment.authorized') return <section className="mt-5"><h3>{eventName(event.event_type)}</h3><p>Medusa đã tạo đơn hàng{details?.order_id ? ` ${details.order_id}` : ''} và chấp thuận thanh toán.</p></section>
-  if (!details || !Object.keys(details).length) return <p className="mt-5 text-xs text-muted-foreground">Event này chưa có chi tiết sản phẩm/đơn hàng được cung cấp qua API.</p>
+  if (!details || !Object.keys(details).length) return null
   const money = (value?: number) => value === undefined ? 'Chưa có' : `${value.toLocaleString('vi-VN')} minor${details.currency_code ? ` · ${details.currency_code}` : ' · chưa có loại tiền'}`
   const items = details.items ?? (details.product_id ? [details] : [])
   const majorMoney = (value: string) => `${value} ${details.currency_code ?? '(chưa có loại tiền)'}`
