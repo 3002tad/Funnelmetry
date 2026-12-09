@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import { postgresConfig } from '../../shared/postgres-config.mjs'
 import { createReconciliationRepository } from './repository.js'
-import { authorizationTime, authorizedOrderRows } from '../../canonical-ledger-writer/src/medusa-payment-authorization.js'
+import { authorizationTime, authorizedOrderRows } from '../../shared/medusa-authorized-orders.mjs'
 
 const sourceId = 'medusa-reference'
 const entityType = 'MEDUSA_AUTHORIZED_ORDER'
