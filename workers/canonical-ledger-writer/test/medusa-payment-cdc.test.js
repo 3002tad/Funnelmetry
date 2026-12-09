@@ -27,3 +27,14 @@ test('CDC authorization preserves the order-derived identity and records CDC evi
   assert.equal(next.mapping_version,'medusa-payment-authorization-cdc-v1')
   assert.deepEqual(next.quality.cdc_evidence,cdc)
 })
+
+test('order-payment links use the composite primary key, including deletes', () => {
+  const table = 'order_payment_collection'
+  const t = `${paymentCdcPrefix}.public.${table}`
+  const key = {order_id:'order_1',payment_collection_id:'paycol_1'}
+  const envelope = {source:{...source,table}}
+  const row = {...key,id:'link_1',created_at:at,deleted_at:null}
+  const id = '["order_1","paycol_1"]'
+  assert.deepEqual(decodePaymentChange(t,0,key,{...envelope,op:'r',after:row}),{table,id,row})
+  assert.deepEqual(decodePaymentChange(t,0,key,{...envelope,op:'d',before:key}),{table,id,row:null})
+})
