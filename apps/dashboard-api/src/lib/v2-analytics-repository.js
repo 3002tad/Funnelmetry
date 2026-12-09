@@ -415,6 +415,14 @@ export function createV2AnalyticsRepository({ query } = {}) {
       ] = await Promise.all([
         query(
           `SELECT COUNT(*)::bigint AS canonical_events,
+                  COUNT(DISTINCT c.source_event_id) FILTER (
+                    WHERE c.event_class = 'BUSINESS_FACT'
+                      AND c.event_type IN ('cart.item_added', 'payment.authorized')
+                      AND NOT EXISTS (
+                        SELECT 1 FROM ingress_accepted_receipts r
+                         WHERE r.source_id = c.source_id AND r.event_id = c.source_event_id
+                      )
+                  )::bigint AS business_events_without_ingress_receipt,
                   COUNT(*) FILTER (WHERE c.event_class = 'BEHAVIOR_INTENT')::bigint AS behavior_intent,
                   COUNT(*) FILTER (WHERE c.event_class = 'CLIENT_OBSERVATION')::bigint AS client_observation,
                   COUNT(*) FILTER (WHERE c.event_class = 'BUSINESS_FACT')::bigint AS business_fact,
@@ -587,6 +595,7 @@ export function createV2AnalyticsRepository({ query } = {}) {
         }),
         canonical: Object.freeze({
           events: canonicalEvents,
+          business_events_without_ingress_receipt: number(canonical.business_events_without_ingress_receipt),
           behavior_intent: number(canonical.behavior_intent),
           client_observation: number(canonical.client_observation),
           business_fact: number(canonical.business_fact),

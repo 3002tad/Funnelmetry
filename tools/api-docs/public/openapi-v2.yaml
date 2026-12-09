@@ -349,6 +349,9 @@ components:
           type: object
           properties:
             events: { type: integer }
+            business_events_without_ingress_receipt:
+              type: integer
+              description: Distinct source event IDs for cart.item_added and payment.authorized business facts stored in the observation window with no matching Event Feed receipt.
             behavior_intent: { type: integer }
             client_observation: { type: integer }
             business_fact: { type: integer }

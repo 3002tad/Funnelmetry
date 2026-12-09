@@ -49,7 +49,36 @@ export default function QualityWorkspacePage() {
 }
 function ObservedSummary({ data }: {
     data: DataHealthResponse;
-}) { const c = data.canonicalization, l = data.canonical, r = data.reconciliation; return <><DesignStats items={[{ label: 'Sự kiện đã tiếp nhận', value: number(c.accepted_events), detail: 'Sự kiện đã lưu' }, { label: 'Sự kiện đã chuẩn hóa', value: number(l.events), detail: 'Sự kiện đã chuẩn hóa' }, { label: 'Chưa hỗ trợ / Cách ly', value: `${c.unsupported} / ${c.quarantined}`, detail: 'Kết quả xử lý gần nhất' }, { label: 'Đối soát', value: r.quality_gate.eligible_for_authoritative_business_analysis ? 'Đủ bằng chứng' : 'Chưa đủ bằng chứng', detail: 'Trong phạm vi đã chọn' }]}/><details className="tpl-card tpl-technical-details"><summary>Chi tiết xử lý và đối soát</summary><div className="tpl-grid tpl-equal"><DesignCard title="Chất lượng xử lý"><table><thead><tr><th>Chỉ tiêu</th><th>Kết quả</th></tr></thead><tbody>{[['Đã chuẩn hóa', number(c.normalized)], ['Chưa hỗ trợ', number(c.unsupported)], ['Đã cách ly', number(c.quarantined)], ['Thời gian sự kiện đã xác minh', l.authoritative_event_time_rate == null ? 'Chưa đo' : (l.authoritative_event_time_rate * 100).toFixed(1) + '%']].map(r => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table></DesignCard><DesignCard title="Đối soát & Funnel"><table><thead><tr><th>Chỉ tiêu</th><th>Kết quả</th></tr></thead><tbody>{[['Snapshot / comparison', `${r.snapshots} / ${r.comparisons}`], ['Funnel instances', number(data.projection_quality.funnel_instances)], ['Chưa chốt', number(data.projection_quality.provisional)], ['Reconciled / Degraded', `${data.projection_quality.reconciled} / ${data.projection_quality.degraded}`]].map(r => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table></DesignCard></div></details></>; }
+}) {
+    const { canonicalization: c, canonical: l, reconciliation: r } = data;
+    const additionalBusinessEvents = l.business_events_without_ingress_receipt;
+    const acceptedEvents = additionalBusinessEvents === undefined ? {
+        label: 'Sự kiện qua Event Feed',
+        value: number(c.accepted_events),
+        detail: 'Theo thời điểm tiếp nhận',
+    } : {
+        label: 'Sự kiện đã tiếp nhận',
+        value: number(c.accepted_events + additionalBusinessEvents),
+        detail: `${number(c.accepted_events)} qua Event Feed + ${number(additionalBusinessEvents)} sự kiện giỏ hàng và đặt hàng`,
+    };
+    const reconciliationStatus = {
+        UNAVAILABLE: 'Chưa có kết quả',
+        PROVISIONAL: 'Kết quả tạm thời',
+        RECONCILING: 'Đang đối chiếu',
+        RECONCILED: 'Đã khớp',
+        DEGRADED: 'Cần kiểm tra',
+    }[r.quality_gate.state];
+    const comparisonScope = r.snapshots === 1 && r.latest_comparison?.entity_type === 'MEDUSA_AUTHORIZED_ORDER'
+        ? 'Đối chiếu đơn được chấp thuận thanh toán'
+        : 'Trong phạm vi ngày đã chọn';
+
+    return <><DesignStats items={[
+        acceptedEvents,
+        { label: 'Sự kiện đã chuẩn hóa', value: number(l.events), detail: 'Gồm Event Feed và CDC · theo thời điểm lưu' },
+        { label: 'Chưa hỗ trợ / Cách ly', value: `${c.unsupported} / ${c.quarantined}`, detail: 'Kết quả xử lý sự kiện qua Event Feed' },
+        { label: 'Đối soát', value: reconciliationStatus, detail: comparisonScope },
+    ]}/>
+    <details className="tpl-card tpl-technical-details"><summary>Chi tiết xử lý và đối soát</summary><div className="tpl-grid tpl-equal"><DesignCard title="Chất lượng xử lý"><table><thead><tr><th>Chỉ tiêu</th><th>Kết quả</th></tr></thead><tbody>{[['Đã chuẩn hóa', number(c.normalized)], ['Chưa hỗ trợ', number(c.unsupported)], ['Đã cách ly', number(c.quarantined)], ['Thời gian sự kiện đã xác minh', l.authoritative_event_time_rate == null ? 'Chưa đo' : (l.authoritative_event_time_rate * 100).toFixed(1) + '%']].map(r => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table></DesignCard><DesignCard title="Đối soát & Funnel"><table><thead><tr><th>Chỉ tiêu</th><th>Kết quả</th></tr></thead><tbody>{[['Snapshot / comparison', `${r.snapshots} / ${r.comparisons}`], ['Funnel instances', number(data.projection_quality.funnel_instances)], ['Chưa chốt', number(data.projection_quality.provisional)], ['Reconciled / Degraded', `${data.projection_quality.reconciled} / ${data.projection_quality.degraded}`]].map(r => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table></DesignCard></div></details></>; }
 function ObservedDetails({ data }: {
     data: DataHealthResponse;
 }) { return <details className="tpl-card tpl-technical-details"><summary>Chi tiết kỹ thuật xử lý & các chỉ tiêu chưa đo được</summary><div className="tpl-card-body"><p className="tpl-semantic-footnote">Ingress: received_at · Canonical: persisted_at · Funnel: entry_at · Reconciliation: coverage_end_at. Không lấy hiệu các tổng khác time basis để suy thất thoát.</p><table><thead><tr><th>Thông số</th><th>Giá trị</th></tr></thead><tbody>{[['Terminal outcomes', data.canonicalization.terminal_outcomes], ['Canonicalization p95', data.canonicalization.canonicalization_latency_p95_ms], ['Canonical persistence p95', data.canonical.canonical_persistence_latency_p95_ms], ['Verified repairs', data.reconciliation.verified_repairs], ['Repair success rate', data.reconciliation.repair_success_rate]].map(([label, value]) => <tr key={String(label)}><td>{label}</td><td>{value ?? 'Chưa đo'}</td></tr>)}</tbody></table><div className="tpl-unavailable-badges">{data.unavailable_metrics.map(v => <Badge key={v}>{v}</Badge>)}</div></div></details>; }

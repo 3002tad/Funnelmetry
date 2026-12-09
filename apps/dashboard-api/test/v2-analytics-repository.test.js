@@ -142,6 +142,7 @@ test("data health reports durable canonicalization, canonical and projection evi
   const responses = [
     [{
       canonical_events: "10", behavior_intent: "6", client_observation: "1", business_fact: "3",
+      business_events_without_ingress_receipt: "2",
       authoritative_event_time: "8", source_produced_time: "1", ingress_fallback_time: "1",
       normalization_latency_p50_ms: "12", normalization_latency_p95_ms: "30",
       canonical_persistence_latency_p95_ms: "45", first_persisted_at: "2026-08-01Z", last_persisted_at: "2026-08-02Z",
@@ -175,6 +176,7 @@ test("data health reports durable canonicalization, canonical and projection evi
   const repository = createV2AnalyticsRepository({ query: async () => responses.shift() })
   const result = await repository.getDataHealth({ sourceId: "medusa-reference", from: null, to: null })
   assert.equal(result.canonical.authoritative_event_time_rate, 0.8)
+  assert.equal(result.canonical.business_events_without_ingress_receipt, 2)
   assert.equal(result.canonical.normalization_latency_p95_ms, 30)
   assert.equal(result.canonicalization.terminal_outcome_rate, 10 / 12)
   assert.equal(result.canonicalization.unsupported, 1)

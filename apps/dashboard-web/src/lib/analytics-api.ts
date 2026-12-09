@@ -207,6 +207,7 @@ export type DataHealthResponse = {
   }
   canonical: {
     events: number
+    business_events_without_ingress_receipt?: number
     behavior_intent: number
     client_observation: number
     business_fact: number
