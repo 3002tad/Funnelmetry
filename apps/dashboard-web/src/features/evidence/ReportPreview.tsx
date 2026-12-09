@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import type { OrderEvidence } from '../chat/order-evidence'
 import { OrderRankingTable } from '../chat/order-evidence'
 import { Button } from '../../components/ui/button'
@@ -44,7 +45,7 @@ export function ReportPreview({evidence}:{evidence:Evidence}) {
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeNotes} disabled={busy} onChange={e=>setIncludeNotes(e.target.checked)}/>Kèm 25 ghi chú mới nhất đã lưu (có tác giả/thời điểm)</label>
     {busy && <p role="status">Đang chuẩn bị bản xuất…</p>}{error && <p role="alert">{error}</p>}
     <section hidden={isRanking}><h4 className="font-medium">1. Kết quả quan sát</h4>{!available ? <p className="mt-2 text-sm">Không công bố số liệu: trạng thái {evidence.status}. Thiếu dữ liệu không đồng nghĩa bằng 0.</p> : <div className="mt-2 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Tiền tệ</th><th>Giá trị đơn đã đặt</th><th>Số đơn</th><th>AOV</th></tr></thead><tbody>{observations.map(row=><tr key={row.currency}><td>{row.currency}</td><td>{row.values['measure.gross_order_value@1.0.0']??'Không có'}</td><td>{row.values['measure.order_count@1.0.0']??'Không có'}</td><td>{row.values['metric.average_order_value@1.0.0']??'Không có'}</td></tr>)}</tbody></table></div>}</section>
-    <section><h4 className="font-medium">2. Bằng chứng</h4><p className="mt-2 break-all text-sm">{evidence.evidence_id}<br/>Nguồn: {evidence.provenance?.parameters?.source_id??'Chưa ghi nhận'}<br/>UTC: {evidence.provenance?.parameters?.from??'—'} → trước {evidence.provenance?.parameters?.to??'—'}<br/>Catalog: {evidence.semantic_context?.catalog_release??'Chưa ghi nhận'}</p></section>
+    <section><h4 className="font-medium">2. Bằng chứng</h4><p className="mt-2 break-all text-sm">{evidence.evidence_id}<br/>Nguồn: {evidence.provenance?.parameters?.source_id??'Chưa ghi nhận'}<br/>UTC+7: {formatVietnamTime(evidence.provenance?.parameters?.from, '—')} → trước {formatVietnamTime(evidence.provenance?.parameters?.to, '—')}<br/>Catalog: {evidence.semantic_context?.catalog_release??'Chưa ghi nhận'}</p></section>
     <OrderRankingTable item={evidence}/>
     <section><h4 className="font-medium">3. Diễn giải</h4><p className="mt-2 text-sm">{interpretation}</p></section>
     <section><h4 className="font-medium">4. Giới hạn</h4><ul className="mt-2 list-disc pl-5 text-sm">{limitations.map((text,i)=><li key={i}>{text}</li>)}</ul></section>

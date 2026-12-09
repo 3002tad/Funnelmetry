@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {useAuth} from '../../auth/AuthContext'
@@ -22,7 +23,7 @@ export default function RegistryPage({kind}:{kind:'metadata'|'tools'|'metrics'})
     <label className="block text-sm">Tìm tên hoặc ID<input className="mt-2 block w-full rounded-lg border bg-background p-3" value={search} onChange={e=>setSearch(e.target.value)}/></label>
     {query.isPending&&<p role="status">Đang đọc registry…</p>}
     {query.isError&&<p role="alert">Không đọc được registry. Kiểm tra quyền/API; không coi đây là danh sách rỗng.</p>}
-    {data&&<p className="text-xs text-muted-foreground">Kiểm tra lúc: {data.checked_at} · Không phụ thuộc bộ lọc thời gian trên thanh điều hướng</p>}
+    {data&&<p className="text-xs text-muted-foreground">Kiểm tra lúc: {formatVietnamTime(data.checked_at)} · Không phụ thuộc bộ lọc thời gian trên thanh điều hướng</p>}
     {data&&!items?.length&&<p>Không có mục khớp từ khóa.</p>}
     {items?.map(item=><section className="panel space-y-3 p-5" key={item.id}>
       <h2 className="font-semibold">{labels[item.id]??item.id}</h2><p className="break-all text-sm">{item.id}</p>

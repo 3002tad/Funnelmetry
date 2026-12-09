@@ -15,13 +15,15 @@ import { declareEventExport, fetchEventExportBatch, eventExportCsv } from '../li
 export const DEMO_DATASETS = ['demo-historical-100000-v2','demo-gap-20261101-20261105-v1','demo-historical-100000-v3-utm','demo-gap-20261101-20261105-v2-utm']
 export function parseExplorerQuery(input) {
   const scope=parseV2AnalyticsQuery(input), dataset=input.dataset??'observed'
-  if(Object.keys(input).some(k=>!['source_id','from','to','dataset','variant_id','product_id'].includes(k))||scope.sourceId!=='medusa-reference'||!scope.from||!scope.to||Date.parse(scope.to)-Date.parse(scope.from)>366*86400000||!['observed',...DEMO_DATASETS].includes(dataset))throw Error('invalid_explorer_query')
+  const timeZone = input.time_zone ?? 'UTC'
+  if (!['UTC', 'Asia/Ho_Chi_Minh'].includes(timeZone)) throw Error('invalid_time_zone')
+  if(Object.keys(input).some(k=>!['source_id','from','to','dataset','variant_id','product_id','time_zone'].includes(k))||scope.sourceId!=='medusa-reference'||!scope.from||!scope.to||Date.parse(scope.to)-Date.parse(scope.from)>366*86400000||!['observed',...DEMO_DATASETS].includes(dataset))throw Error('invalid_explorer_query')
   const variant=input.variant_id??null
   if(variant!==null&&(typeof variant!=='string'||!variant.trim()||variant.length>200))throw Error('invalid_variant')
   const product=input.product_id??null
   if(product!==null && dataset!=='observed')throw Error('invalid_product_scope')
   if(product!==null&&(typeof product!=='string'||!product.trim()||product.length>200))throw Error('invalid_product')
-  return {...scope,dataset,variant,product}
+  return {...scope,dataset,variant,product,timeZone}
 }
 export function createDashboardExplorerRouter({execute=query,readOnly=repeatableReadOnlyTransaction,
   readCurrent=query,offerEnabled=config.features.cdcReferenceOffer}={}) {
@@ -67,9 +69,9 @@ export function createDashboardExplorerRouter({execute=query,readOnly=repeatable
       const demo=s.dataset!=='observed', relation=demo?'funnelmetry_demo.browser_events':'canonical_events', identity=demo?'dataset_id':'source_id', payload=demo?'data':'data'
       const args=[demo?s.dataset:s.sourceId,s.from,s.to,s.variant,s.product]
       const where=`${identity}=$1 AND occurred_at >= $2::timestamptz AND occurred_at < $3::timestamptz AND ($4::text IS NULL OR ${payload}->>'variant_id'=$4) AND ($5::text IS NULL OR ${payload}->>'product_id'=$5)`
-      const daily=await sql(`SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS total,count(*) FILTER(WHERE event_type='behavior.product_viewed')::text AS views,count(*) FILTER(WHERE event_type='behavior.search_query_submitted')::text AS searches FROM ${relation} WHERE ${where} GROUP BY 1 ORDER BY 1`,args)
-      const event_types=await sql(`SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,event_type,count(*)::text AS total FROM ${relation} WHERE ${where} GROUP BY 1,2 ORDER BY 1,2`,args)
-      const carts=demo?await sql(`SELECT to_char(change_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS cart FROM funnelmetry_demo.cart_changes WHERE dataset_id=$1 AND change_at >= $2::timestamptz AND change_at < $3::timestamptz AND change_type='ADD' AND after_quantity>before_quantity AND ($4::text IS NULL OR variant_key=$4) GROUP BY 1`,args.slice(0,4)):await sql(`SELECT to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(*)::text AS cart FROM canonical_events WHERE ${where} AND event_type='cart.item_added' AND event_class='BUSINESS_FACT' GROUP BY 1`,args)
+      const daily=await sql(`SELECT to_char(occurred_at AT TIME ZONE '${s.timeZone}','YYYY-MM-DD') AS date,count(*)::text AS total,count(*) FILTER(WHERE event_type='behavior.product_viewed')::text AS views,count(*) FILTER(WHERE event_type='behavior.search_query_submitted')::text AS searches FROM ${relation} WHERE ${where} GROUP BY 1 ORDER BY 1`,args)
+      const event_types=await sql(`SELECT to_char(occurred_at AT TIME ZONE '${s.timeZone}','YYYY-MM-DD') AS date,event_type,count(*)::text AS total FROM ${relation} WHERE ${where} GROUP BY 1,2 ORDER BY 1,2`,args)
+      const carts=demo?await sql(`SELECT to_char(change_at AT TIME ZONE '${s.timeZone}','YYYY-MM-DD') AS date,count(*)::text AS cart FROM funnelmetry_demo.cart_changes WHERE dataset_id=$1 AND change_at >= $2::timestamptz AND change_at < $3::timestamptz AND change_type='ADD' AND after_quantity>before_quantity AND ($4::text IS NULL OR variant_key=$4) GROUP BY 1`,args.slice(0,4)):await sql(`SELECT to_char(occurred_at AT TIME ZONE '${s.timeZone}','YYYY-MM-DD') AS date,count(*)::text AS cart FROM canonical_events WHERE ${where} AND event_type='cart.item_added' AND event_class='BUSINESS_FACT' GROUP BY 1`,args)
       const dates=new Map(daily.map(r=>[r.date,{...r,cart:'0'}]));for(const row of carts){const item=dates.get(row.date);if(item)item.cart=row.cart;else dates.set(row.date,{date:row.date,total:'0',views:'0',searches:'0',cart:row.cart})}
       let products=await sql(`SELECT data->>'product_id' AS product_id,count(*)::text AS views FROM ${relation} WHERE ${where} AND event_type='behavior.product_viewed' AND data->>'product_id' IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC,1 LIMIT 20`,args)
       let product_reference_status=demo?'SYNTHETIC':'NOT_REQUESTED', observed_activity=null

@@ -9,7 +9,7 @@ import { Button } from '../../components/ui/button';
 import { PageHeader } from '../../components/ui/page';
 import { number } from '../../components/ui/prototype';
 import { fetchExploration, type Exploration } from '../../lib/exploration-api';
-import { dateWindow } from '../../lib/date-range';
+import { dateWindow, vietnamCalendar, VIETNAM_OFFSET_MINUTES } from '../../lib/date-range';
 import { apiBlob } from '../../lib/api';
 import { downloadFile } from '../../lib/csv-export';
 import { InsightDashboard } from './InsightDashboard';
@@ -24,7 +24,7 @@ export function AnalyticsOverviewPage() {
         mutationFn: async (params: URLSearchParams) => {
             const blob = await apiBlob(`/api/v2/analytics/explorer/events.csv?${params}`);
             if (!blob.type.startsWith('text/csv')) throw Error('Unexpected event export content');
-            downloadFile(`funnelmetry-events-${params.get('dataset')}-${params.get('from')?.slice(0, 10)}.csv`, blob);
+            downloadFile(`funnelmetry-events-${params.get('dataset')}-${vietnamCalendar(params.get('from')!).slice(0, 10)}.csv`, blob);
         },
     });
     const query = useQuery({ queryKey: ['exploration', user?.id, sourceId, dataset, window], queryFn: ({ signal }) => fetchExploration(sourceId, dataset, window, undefined, signal), retry: false, gcTime: 0 });
@@ -58,13 +58,13 @@ function period(date: string, unit: string) { const start = new Date(date + 'T00
     start.setUTCDate(1); const end = new Date(start); if (unit === 'month')
     end.setUTCMonth(end.getUTCMonth() + 1);
 else
-    end.setUTCDate(end.getUTCDate() + (unit === 'week' ? 7 : 1)); return { from: start.toISOString(), to: end.toISOString() }; }
+    end.setUTCDate(end.getUTCDate() + (unit === 'week' ? 7 : 1)); return { from: new Date(+start - VIETNAM_OFFSET_MINUTES * 60000).toISOString(), to: new Date(+end - VIETNAM_OFFSET_MINUTES * 60000).toISOString() }; }
 function PeriodComparison({ sourceId, dataset, anchor }: {
     sourceId: string;
     dataset: string;
     anchor?: string;
 }) {
-    const [unit, setUnit] = useState('month'), [a, setA] = useState(new Date().toISOString().slice(0, 10)), [b, setB] = useState(new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10)), [metric, setMetric] = useState<Metric>('views'), [partial, setPartial] = useState(false), [request, setRequest] = useState<{
+    const [unit, setUnit] = useState('month'), [a, setA] = useState(vietnamCalendar().slice(0, 10)), [b, setB] = useState(vietnamCalendar(Date.now() - 31 * 86400000).slice(0, 10)), [metric, setMetric] = useState<Metric>('views'), [partial, setPartial] = useState(false), [request, setRequest] = useState<{
         unit: string;
         a: string;
         b: string;
@@ -74,8 +74,7 @@ function PeriodComparison({ sourceId, dataset, anchor }: {
     useEffect(() => { if (!anchor)
         return; const previous = new Date(anchor + 'T00:00:00Z'); previous.setUTCDate(0); const earlier = previous.toISOString().slice(0, 10); setA(anchor); setB(earlier); setRequest({ unit: 'month', a: anchor, b: earlier, partial: false }); }, [anchor]);
     const result = useQuery({ queryKey: ['period-comparison', user?.id, sourceId, dataset, request], enabled: !!request, queryFn: async ({ signal }) => {
-            const r = request!, windows = [period(r.a, r.unit), period(r.b, r.unit)], today = new Date();
-            today.setUTCHours(0, 0, 0, 0);
+            const r = request!, windows = [period(r.a, r.unit), period(r.b, r.unit)], today = new Date(vietnamCalendar().slice(0, 10) + "T00:00:00+07:00");
             if (r.partial) {
                 const active = windows.find(w => Date.parse(w.from) <= today.getTime() && Date.parse(w.to) > today.getTime());
                 if (active) {
@@ -98,6 +97,6 @@ function PeriodComparison({ sourceId, dataset, anchor }: {
       <label>Mốc thuộc kỳ A<input required type="date" value={a} onChange={e => { setA(e.target.value); setRequest(null); }}/></label><label>Mốc thuộc kỳ B<input required type="date" value={b} onChange={e => { setB(e.target.value); setRequest(null); }}/></label><Button disabled={result.isFetching}><ChartNoAxesCombined size={14}/>So sánh</Button>
     </form><div className="tpl-compare-options"><label><input type="checkbox" checked={partial} onChange={e => { setPartial(e.target.checked); setRequest(null); }}/>Với kỳ đang diễn ra, so cùng số ngày đã hoàn tất</label></div>
     {result.isError && <p role="alert">{result.error.message || 'Không tính được hai kỳ. Hãy thử lại.'}</p>}
-    {request && !result.isError && result.data && sums && <div className="tpl-compare-result"><div className="tpl-compare-result-heading">{metric === 'views' ? 'Lượt xem sản phẩm' : metric === 'searches' ? 'Lượt tìm kiếm' : 'Event thêm giỏ'}</div><div className="tpl-compare-result-grid">{result.data.map((d, i) => <div className="tpl-comparison-total" key={i}><small>KỲ {i ? 'B' : 'A'} · {d.window.from.slice(0, 10)} → trước {d.window.to.slice(0, 10)}</small><strong>{d.daily.length ? number(sums[i]) : 'Chưa có dữ liệu'}</strong><small>{(Date.parse(d.window.to) - Date.parse(d.window.from)) / 86400000} ngày</small></div>)}<div className="tpl-comparison-total tpl-delta"><small>THAY ĐỔI A SO VỚI B</small><strong>{change == null ? 'Chưa tính %' : `${change > 0 ? '+' : ''}${change.toFixed(1)}%`}</strong><small>{delta === null ? 'Chưa đủ dữ liệu để so sánh hai kỳ.' : `Chênh lệch: ${delta > 0 ? '+' : ''}${number(delta)} event`}</small></div></div>{comparable && <div className="tpl-compare-bars">{sums.map((value, i) => <div className="tpl-compare-bar-row" key={i}><span>Kỳ {i ? 'B' : 'A'}</span><div><i style={{ width: `${value / Math.max(1, ...sums) * 100}%`, opacity: i ? .5 : 1 }}/></div><strong>{number(value)}</strong></div>)}</div>}</div>}
+    {request && !result.isError && result.data && sums && <div className="tpl-compare-result"><div className="tpl-compare-result-heading">{metric === 'views' ? 'Lượt xem sản phẩm' : metric === 'searches' ? 'Lượt tìm kiếm' : 'Event thêm giỏ'}</div><div className="tpl-compare-result-grid">{result.data.map((d, i) => <div className="tpl-comparison-total" key={i}><small>KỲ {i ? 'B' : 'A'} · {vietnamCalendar(d.window.from).slice(0, 10)} → trước {vietnamCalendar(d.window.to).slice(0, 10)}</small><strong>{d.daily.length ? number(sums[i]) : 'Chưa có dữ liệu'}</strong><small>{(Date.parse(d.window.to) - Date.parse(d.window.from)) / 86400000} ngày</small></div>)}<div className="tpl-comparison-total tpl-delta"><small>THAY ĐỔI A SO VỚI B</small><strong>{change == null ? 'Chưa tính %' : `${change > 0 ? '+' : ''}${change.toFixed(1)}%`}</strong><small>{delta === null ? 'Chưa đủ dữ liệu để so sánh hai kỳ.' : `Chênh lệch: ${delta > 0 ? '+' : ''}${number(delta)} event`}</small></div></div>{comparable && <div className="tpl-compare-bars">{sums.map((value, i) => <div className="tpl-compare-bar-row" key={i}><span>Kỳ {i ? 'B' : 'A'}</span><div><i style={{ width: `${value / Math.max(1, ...sums) * 100}%`, opacity: i ? .5 : 1 }}/></div><strong>{number(value)}</strong></div>)}</div>}</div>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Activity, CalendarDays, CircleOff, Clock3, DatabaseZap, Network, RefreshCw, Search, ShieldCheck } from "lucide-react"
@@ -10,7 +11,7 @@ import { fetchV2Journey, fetchV2Journeys, type OutcomeStatus, type QualityStatus
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "—"
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+  return formatVietnamTime(value)
 }
 
 function formatSpan(first: string, last: string) {

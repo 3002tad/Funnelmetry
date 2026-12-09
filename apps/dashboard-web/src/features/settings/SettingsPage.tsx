@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Moon, Sun, Settings2, RefreshCw } from 'lucide-react';
@@ -90,6 +91,6 @@ export function SettingsPage() {
     finally {
         setBusy(false);
     } }}>Đăng xuất trên mọi thiết bị</Button>{error && <p role="alert">{error}</p>}</div></DesignCard>}
- {tab === 'activity' && <DesignCard title="Lịch sử tài khoản" action={<Button variant="ghost" onClick={() => void activity.refetch()}><RefreshCw size={14}/></Button>}>{activity.isError ? <p role="alert">Không đọc được lịch sử tài khoản.</p> : <><table><thead><tr><th>Thời điểm UTC</th><th>Thao tác</th></tr></thead><tbody>{activity.data?.items.map(r => <tr key={r.id}><td>{r.created_at}</td><td>{r.action}</td></tr>)}</tbody></table><div className="tpl-pagination"><span>Trang {cursors.length}</span><div><Button variant="outline" disabled={cursors.length === 1} onClick={() => setCursors(c => c.slice(0, -1))}>Trước</Button><Button variant="outline" disabled={!activity.data?.next_cursor} onClick={() => setCursors(c => [...c, activity.data!.next_cursor])}>Sau</Button></div></div></>}</DesignCard>}
+ {tab === 'activity' && <DesignCard title="Lịch sử tài khoản" action={<Button variant="ghost" onClick={() => void activity.refetch()}><RefreshCw size={14}/></Button>}>{activity.isError ? <p role="alert">Không đọc được lịch sử tài khoản.</p> : <><table><thead><tr><th>Thời điểm UTC+7</th><th>Thao tác</th></tr></thead><tbody>{activity.data?.items.map(r => <tr key={r.id}><td>{formatVietnamTime(r.created_at)}</td><td>{r.action}</td></tr>)}</tbody></table><div className="tpl-pagination"><span>Trang {cursors.length}</span><div><Button variant="outline" disabled={cursors.length === 1} onClick={() => setCursors(c => c.slice(0, -1))}>Trước</Button><Button variant="outline" disabled={!activity.data?.next_cursor} onClick={() => setCursors(c => [...c, activity.data!.next_cursor])}>Sau</Button></div></div></>}</DesignCard>}
  </div></div></div>;
 }

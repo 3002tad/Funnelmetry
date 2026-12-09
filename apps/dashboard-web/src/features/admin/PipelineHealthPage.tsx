@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, CircleAlert, Database, Layers3, RefreshCw, ShieldAlert, Timer } from 'lucide-react'
 import { apiRequest, analyticsSourceId } from '../../lib/api'
@@ -32,10 +33,10 @@ export default function PipelineHealthPage() {
     {query.isPending && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Đang tải số liệu">{[1, 2, 3, 4, 5].map(n => <div key={n} className="skeleton h-32" />)}</div>}
     {query.error && <div role="alert" className="panel flex items-start gap-3 border-destructive/30 p-5 text-sm text-destructive"><CircleAlert size={18} className="shrink-0" /><span>Không tải được số liệu mới. Kiểm tra kết nối hoặc quyền truy cập rồi thử lại.</span></div>}
     {query.data && <>
-      {query.error && <p className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-xs text-warning">Các số bên dưới là bản tải thành công trước đó ({query.data.checked_at}), không phải trạng thái hiện tại.</p>}
+      {query.error && <p className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-xs text-warning">Các số bên dưới là bản tải thành công trước đó ({formatVietnamTime(query.data.checked_at)}), không phải trạng thái hiện tại.</p>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{cards.map(card => <article className="panel p-5" key={card.label}><div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-muted-foreground">{card.label}</p><span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary"><card.icon size={17} /></span></div><p className="mt-5 text-3xl font-bold tracking-tight">{card.value}</p><p className="mt-2 text-[11px] text-muted-foreground">Retained PostgreSQL V2 count</p></article>)}</div>
       <section className="panel p-5 sm:p-6"><div className="mb-5 flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-muted text-muted-foreground"><Timer size={16} /></span><h2 className="text-sm font-bold">Dấu mốc xử lý</h2></div>
-        <dl className="grid gap-4 text-sm sm:grid-cols-3"><div><dt className="text-xs text-muted-foreground">Canonical gần nhất</dt><dd className="mt-1 break-words font-medium">{query.data.metrics.last_canonical_at ?? 'Chưa có dữ liệu'}</dd></div><div><dt className="text-xs text-muted-foreground">KPI gần nhất</dt><dd className="mt-1 break-words font-medium">{query.data.metrics.last_kpi_at ?? 'Chưa có dữ liệu'}</dd></div><div><dt className="text-xs text-muted-foreground">Kiểm tra lúc</dt><dd className="mt-1 break-words font-medium">{query.data.checked_at}</dd></div></dl>
+        <dl className="grid gap-4 text-sm sm:grid-cols-3"><div><dt className="text-xs text-muted-foreground">Canonical gần nhất</dt><dd className="mt-1 break-words font-medium">{formatVietnamTime(query.data.metrics.last_canonical_at, 'Chưa có dữ liệu')}</dd></div><div><dt className="text-xs text-muted-foreground">KPI gần nhất</dt><dd className="mt-1 break-words font-medium">{formatVietnamTime(query.data.metrics.last_kpi_at, 'Chưa có dữ liệu')}</dd></div><div><dt className="text-xs text-muted-foreground">Kiểm tra lúc</dt><dd className="mt-1 break-words font-medium">{formatVietnamTime(query.data.checked_at)}</dd></div></dl>
         <p className="mt-5 border-t pt-4 text-xs leading-5 text-muted-foreground">Chưa đo: {query.data.unavailable.join(', ')}. Không suy ra mất dữ liệu từ chênh lệch các tổng trên.</p>
       </section>
     </>}

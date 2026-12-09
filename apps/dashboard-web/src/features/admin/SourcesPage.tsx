@@ -1,3 +1,4 @@
+import { VIETNAM_TIME_ZONE } from '../../lib/date-range'
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
@@ -25,7 +26,7 @@ type Sources = {
     checked_at: string;
     unavailable: string[];
 };
-const time = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'UTC' }) : 'Chưa ghi nhận';
+const time = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: VIETNAM_TIME_ZONE }) : 'Chưa ghi nhận';
 const connectorSource = 'medusa-reference';
 const connectionLabels = {
     STARTING: 'Đang khởi động',
@@ -54,7 +55,7 @@ export default function SourcesPage() {
  <div className="tpl-source-summary"><div><small>Nguồn</small><strong className="tpl-source-name">{data?.items.length === 1 ? data.items[0].source_id : 'Nhiều nguồn'}</strong></div><div><small>Accepted receipts</small><strong>{sum('accepted_receipts')}</strong></div><div><small>Canonical retained</small><strong>{sum('canonical_events')}</strong></div></div>
  <details className="tpl-source-search-details"><summary><span className="admin-summary-label"><Search size={12}/>Lọc nguồn</span><span className="admin-expand-hint" aria-hidden="true"><span className="admin-expand-closed">Mở chi tiết ↓</span><span className="admin-expand-open">Thu gọn ↑</span></span></summary><form onSubmit={apply} className="tpl-toolbar"><input aria-label="Lọc nguồn" maxLength={200} placeholder="source_id" value={search} onChange={e => setSearch(e.target.value)}/><Button>Tìm nguồn</Button>{filter && <Button type="button" variant="outline" onClick={() => { setSearch(''); setFilter(''); setCursors([null]); }}>Bỏ lọc</Button>}</form></details>
  {query.isError && <p role="alert">Không tải được nguồn dữ liệu. Hãy thử lại.</p>}
- <div className="tpl-table-scroll"><table className="admin-mobile-records"><thead><tr><th>Nguồn</th><th>Kết nối</th><th>Unsupported</th><th>Gần nhất UTC</th><th /></tr></thead><tbody>{data?.items.map(s => <tr key={s.source_id}><td data-label="Nguồn"><strong>{s.source_id}</strong></td><td data-label="Kết nối"><Badge tone={connection(s.source_id) === 'READY' ? 'success' : 'warning'}>{connectionLabels[connection(s.source_id)]}</Badge></td><td data-label="Unsupported">{s.unsupported_outcomes}</td><td data-label="Gần nhất UTC">{time(s.last_received_at)}</td><td data-label="Thao tác"><Button variant="outline" onClick={() => setSelected(s)}>Xem chi tiết nguồn</Button></td></tr>)}</tbody></table></div>
+ <div className="tpl-table-scroll"><table className="admin-mobile-records"><thead><tr><th>Nguồn</th><th>Kết nối</th><th>Unsupported</th><th>Gần nhất UTC+7</th><th /></tr></thead><tbody>{data?.items.map(s => <tr key={s.source_id}><td data-label="Nguồn"><strong>{s.source_id}</strong></td><td data-label="Kết nối"><Badge tone={connection(s.source_id) === 'READY' ? 'success' : 'warning'}>{connectionLabels[connection(s.source_id)]}</Badge></td><td data-label="Unsupported">{s.unsupported_outcomes}</td><td data-label="Gần nhất UTC+7">{time(s.last_received_at)}</td><td data-label="Thao tác"><Button variant="outline" onClick={() => setSelected(s)}>Xem chi tiết nguồn</Button></td></tr>)}</tbody></table></div>
  {query.isPending && <div className="tpl-empty">Đang tải nguồn…</div>}{data && !data.items.length && <div className="tpl-empty">Chưa thấy nguồn trong phạm vi này.</div>}
 
  {(cursors.length > 1 || data?.next_after) && <div className="tpl-pagination"><span>Trang {cursors.length}</span><div><Button variant="outline" disabled={cursors.length === 1} onClick={() => setCursors(c => c.slice(0, -1))}>Trang trước</Button><Button variant="outline" disabled={!data?.next_after} onClick={() => setCursors(c => [...c, data!.next_after])}>Trang tiếp</Button></div></div>}

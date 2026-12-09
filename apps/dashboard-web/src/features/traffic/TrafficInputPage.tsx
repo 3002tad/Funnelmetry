@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { dateWindow } from "../../lib/date-range"
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -101,7 +102,7 @@ export default function TrafficInputPage() {
     {result.isPending && <p role="status">Đang tải quan sát Traffic…</p>}
     {result.isError && <p role="alert">Không tải được dữ liệu UTM đầu vào. Không thể kết luận là không có traffic.</p>}
     {result.data && !result.isError && <>
-      <p className="text-xs text-muted-foreground">Theo received_at (UTC): {result.data.scope.from} → trước {result.data.scope.to}<br/>Event nhận gần nhất trong cửa sổ: {result.data.latest_received_at ?? 'Chưa quan sát'} · Kiểm tra lúc: {result.data.checked_at}</p>
+      <p className="text-xs text-muted-foreground">Theo received_at (UTC+7): {formatVietnamTime(result.data.scope.from)} → trước {formatVietnamTime(result.data.scope.to)}<br/>Event nhận gần nhất trong cửa sổ: {formatVietnamTime(result.data.latest_received_at, 'Chưa quan sát')} · Kiểm tra lúc: {formatVietnamTime(result.data.checked_at)}</p>
       <section className="panel overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th className="p-3">Trạng thái đầu vào</th><th className="p-3">Số event</th></tr></thead><tbody>{rows.map(([label, count]) => <tr className="border-t" key={label}><td className="p-3">{label}</td><td className="p-3 font-mono">{count}</td></tr>)}</tbody></table></section>
       {result.data.observed_events === '0' && <p className="panel p-5 text-sm">Chưa quan sát event trong cửa sổ này; không có nghĩa Source không phát event.</p>}
       <section className="panel space-y-3 p-5"><h2 className="font-semibold">Event theo nhãn nguồn hiện tại</h2><p className="text-sm text-muted-foreground">Chỉ event có `utm_source` dạng chuỗi; mapping hiện tại được áp ngược khi đọc, không sửa event lịch sử. “Chưa map” không có nghĩa là Direct. Không quy đơn hàng hoặc doanh thu cho nhãn này.</p>

@@ -1,3 +1,4 @@
+import { formatVietnamTime, VIETNAM_TIME_ZONE } from '../../lib/date-range'
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../auth/AuthContext';
@@ -23,7 +24,7 @@ type Scaling = {
  worker_controllers?: WorkerController[];
 };
 const show = (value: string | number | null | undefined) => value == null ? 'Chưa có dữ liệu' : String(value);
-const time = (value: string) => new Date(value).toLocaleString();
+const time = (value: string) => formatVietnamTime(value);
 const reasons: Record<string, string> = {
  REPLICA_SAFETY_UNVERIFIED: 'Chưa đủ bằng chứng an toàn replica/replay cho image đang chạy.',
  LIVE_AND_READY: 'Worker đang sống và sẵn sàng xử lý.',
@@ -50,7 +51,7 @@ function ObservationChart({ series, field, title, bucketSeconds }: { series: Tel
  <text x="8" y="38" fontSize="12" fill="currentColor">{maximum}</text><text x="20" y="138" fontSize="12" fill="currentColor">0</text>
  {segments.map((rows,i)=><polyline key={i} points={rows.map(row=>x(row)+','+y(row)).join(' ')} fill="none" stroke="currentColor" strokeWidth="2.5" />)}
  {points.map(row=><circle key={row.observed_at} cx={x(row)} cy={y(row)} r={points.length > 60 ? 1.5 : 3} fill="currentColor"><title>{time(row.observed_at)} · {row[field]}</title></circle>)}
- <text x="45" y="162" fontSize="11" fill="currentColor">{new Date(series[0].observed_at).toLocaleString("vi-VN", {timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) + " UTC"}</text><text x="455" y="162" textAnchor="end" fontSize="11" fill="currentColor">{new Date(series[series.length-1].observed_at).toLocaleString("vi-VN", {timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) + " UTC"}</text>
+ <text x="45" y="162" fontSize="11" fill="currentColor">{new Date(series[0].observed_at).toLocaleString("vi-VN", {timeZone: VIETNAM_TIME_ZONE, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) + " UTC+7"}</text><text x="455" y="162" textAnchor="end" fontSize="11" fill="currentColor">{new Date(series[series.length-1].observed_at).toLocaleString("vi-VN", {timeZone: VIETNAM_TIME_ZONE, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"}) + " UTC+7"}</text>
  </svg></div>;
 }
 export default function ScalingPage() {

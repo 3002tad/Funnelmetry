@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthContext'
@@ -32,6 +33,6 @@ export function EvidenceNotes({evidenceId}:{evidenceId:string}) {
     {message && <p role="status" className="text-sm">{message}</p>}
     {notes.isPending && <p>Đang tải ghi chú…</p>}
     {notes.isError && <p role="alert">Không tải được ghi chú. Schema hoặc API có thể chưa được cập nhật.</p>}
-    {notes.data && !notes.isError && <>{!notes.data.items.length && <p>Chưa có ghi chú trên trang này.</p>}{notes.data.items.map(note=><article className="rounded border bg-muted/40 p-3" key={note.note_id}><p className="text-xs text-muted-foreground">HUMAN_NOTE · Tác giả: {note.actor_id} · {note.created_at}</p><p className="mt-2 whitespace-pre-wrap break-words">{note.content}</p></article>)}<div className="flex gap-2"><Button variant="outline" disabled={cursors.length===1||notes.isFetching} onClick={()=>setCursors(c=>c.slice(0,-1))}>Ghi chú trước</Button><Button variant="outline" disabled={!notes.data.next_before||notes.isFetching} onClick={()=>setCursors(c=>[...c,notes.data!.next_before])}>Ghi chú sau</Button><Button variant="outline" disabled={notes.isFetching} onClick={()=>void notes.refetch()}>Tải lại ghi chú</Button></div></>}
+    {notes.data && !notes.isError && <>{!notes.data.items.length && <p>Chưa có ghi chú trên trang này.</p>}{notes.data.items.map(note=><article className="rounded border bg-muted/40 p-3" key={note.note_id}><p className="text-xs text-muted-foreground">HUMAN_NOTE · Tác giả: {note.actor_id} · {formatVietnamTime(note.created_at)}</p><p className="mt-2 whitespace-pre-wrap break-words">{note.content}</p></article>)}<div className="flex gap-2"><Button variant="outline" disabled={cursors.length===1||notes.isFetching} onClick={()=>setCursors(c=>c.slice(0,-1))}>Ghi chú trước</Button><Button variant="outline" disabled={!notes.data.next_before||notes.isFetching} onClick={()=>setCursors(c=>[...c,notes.data!.next_before])}>Ghi chú sau</Button><Button variant="outline" disabled={notes.isFetching} onClick={()=>void notes.refetch()}>Tải lại ghi chú</Button></div></>}
   </section>
 }

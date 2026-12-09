@@ -3,6 +3,10 @@ const columns = [
   'event_class', 'journey_id', 'session_id', 'product_id', 'variant_id',
   'cart_id', 'order_id', 'quantity', 'search_keyword',
 ]
+const vietnamTime = value => {
+  const time = new Date(value).getTime()
+  return new Date(time + 7 * 3600000).toISOString().replace(/Z$/, '+07:00')
+}
 
 const csvLine = values => values.map(value => {
   let text = value instanceof Date ? value.toISOString() : String(value ?? '')
@@ -40,11 +44,11 @@ export const fetchEventExportBatch = sql => sql('FETCH FORWARD 1000 FROM analyti
 
 export async function* eventExportCsv(scope, firstBatch, sql) {
   const origin = scope.dataset === 'observed' ? 'OBSERVED_SOURCE' : 'SYNTHETIC_BACKFILL'
-  yield '\uFEFF' + csvLine(columns)
+  yield '\uFEFF' + csvLine([...columns, 'occurred_at_vietnam'])
   let batch = firstBatch
   while (batch.length) {
     yield batch.map(row => csvLine([scope.dataset, origin, scope.sourceId,
-      ...columns.slice(3).map(column => row[column])])).join('')
+      ...columns.slice(3).map(column => row[column]), vietnamTime(row.occurred_at_utc)])).join('')
     if (batch.length < 1000) return
     batch = await fetchEventExportBatch(sql)
   }

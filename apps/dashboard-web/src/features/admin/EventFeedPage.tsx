@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthContext'
 import { apiRequest } from '../../lib/api'
@@ -34,8 +35,8 @@ export default function EventFeedPage() {
     {query.isError && <p role="alert">Không tải được snapshot. Kiểm tra API và quyền truy cập; không suy ra nguồn đã ngừng hoạt động.</p>}
     {snapshot && <section className="panel space-y-2 p-4">
       <h2 className="font-semibold">Trạng thái Connector</h2>
-      <p>{snapshot.status} · Dashboard kiểm tra lúc: {snapshot.checked_at}</p>
-      <p>Poll và bàn giao Kafka thành công gần nhất: {snapshot.last_success_at ?? 'Chưa ghi nhận'}</p>
+      <p>{snapshot.status} · Dashboard kiểm tra lúc: {formatVietnamTime(snapshot.checked_at)}</p>
+      <p>Poll và bàn giao Kafka thành công gần nhất: {formatVietnamTime(snapshot.last_success_at, 'Chưa ghi nhận')}</p>
       {!snapshot.reachable && <p>Không xác minh được endpoint giám sát. Đây không phải bằng chứng Source offline.</p>}
       <p className="text-sm text-muted-foreground">READY không chứng minh hết backlog hoặc downstream đã xử lý xong.</p>
     </section>}

@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
@@ -49,7 +50,7 @@ export default function AgentObservabilityPage() {
           <p className="text-xs text-muted-foreground">{status}</p>
         </section>)}
       </div>
-      <p className="text-sm text-muted-foreground">Evidence mới nhất: {snapshot.latest_execution_at ?? 'Chưa có trong cửa sổ 30 ngày'} · Kiểm tra lúc: {snapshot.checked_at}</p>
+      <p className="text-sm text-muted-foreground">Evidence mới nhất: {formatVietnamTime(snapshot.latest_execution_at, 'Chưa có trong cửa sổ 30 ngày')} · Kiểm tra lúc: {formatVietnamTime(snapshot.checked_at)}</p>
       <p className="text-sm text-muted-foreground">PROVISIONAL là kết quả tạm thời, không phải kết quả đã được chứng nhận đầy đủ. Các trạng thái ở đây không có nhóm “thành công chính thức”.</p>
     </>}
   </div>

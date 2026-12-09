@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthContext'
 import { apiRequest } from '../../lib/api'
@@ -30,7 +31,7 @@ export default function MonitoringAlerts() {
     {q.isPending && <p role="status">Đang kiểm tra cảnh báo…</p>}
     {q.isError && <p role="alert">Không đọc được cảnh báo; không coi là hệ thống bình thường.</p>}
     {data && <>
-      <p className="text-xs text-muted-foreground">Quan sát: {data.checked_at} · mọi nguồn</p>
+      <p className="text-xs text-muted-foreground">Quan sát: {formatVietnamTime(data.checked_at)} · mọi nguồn</p>
       {data.items.length===0 && <p>Không có cảnh báo trong lần kiểm tra này. Không chứng nhận dữ liệu đã xử lý đầy đủ.</p>}
       <ul className="space-y-2">{data.items.map(item=><li key={item.id} className={`rounded border p-3 ${item.level==='UNKNOWN'?'border-slate-300':'border-amber-400'}`}>
         <p className="font-medium">{item.level==='UNKNOWN'?'Chưa xác minh':'Cần kiểm tra'}{item.subject?` · ${item.subject}`:''}</p>

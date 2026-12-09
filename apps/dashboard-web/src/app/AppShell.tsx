@@ -1,5 +1,5 @@
 import { TemplateShell } from '../ui-template/TemplateShell'
-import { defaultDateRange, VIETNAM_OFFSET_MINUTES } from "../lib/date-range"
+import { defaultDateRange, vietnamCalendar } from "../lib/date-range"
 import { DateRangePicker } from "../components/ui/date-range-picker"
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -42,10 +42,10 @@ export function AppShell() {
   })
   const entry = catalog.data?.items.find(item => item.id === dataset)
   const rangeKey = JSON.stringify([datasetKey,dataset])
-  let range = observedRange ?? defaultDateRange(new Date(openedAt + (location.pathname === "/events" ? VIETNAM_OFFSET_MINUTES * 60000 : 0)))
+  let range = observedRange ?? defaultDateRange(new Date(openedAt))
   if (demoActive && entry?.first_event_at && entry.last_event_at) {
     const [start,end] = defaultDateRange(new Date(entry.last_event_at)).split('/')
-    const first = entry.first_event_at.slice(0,10)
+    const first = vietnamCalendar(entry.first_event_at).slice(0,10)
     range = [first > start ? first : start,end].join('/')
   }
   if (demoActive) range = demoRanges[rangeKey] ?? range

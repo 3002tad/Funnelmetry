@@ -42,7 +42,7 @@ test('detailed CSV requires analytics access and emits only allowed columns', as
     const csv = await response.text()
     assert.match(csv, /"occurred_at_utc"/)
     assert.match(csv, /"OBSERVED_SOURCE","medusa-reference","can_1","2026-12-07T10:00:00.000Z"/)
-    assert.match(csv, /"'=1\+1"/)
+    assert.match(csv, /"'=1\+1","2026-12-07T17:00:00.000\+07:00"/)
     assert.doesNotMatch(csv, /private-example/)
   } finally {
     server.closeAllConnections()
@@ -100,6 +100,9 @@ test('observed exploration preserves aggregates, scopes session IDs and gates ca
 })
 test('exploration limits source, dataset, time window and disallows extra query fields',()=>{
   const base={source_id:'medusa-reference',from:'2026-10-01',to:'2026-11-01'}
+  assert.equal(parseExplorerQuery(base).timeZone,'UTC')
+  assert.equal(parseExplorerQuery({...base,time_zone:'Asia/Ho_Chi_Minh'}).timeZone,'Asia/Ho_Chi_Minh')
+  assert.throws(()=>parseExplorerQuery({...base,time_zone:"UTC'"}))
   assert.equal(parseExplorerQuery(base).dataset,'observed')
   assert.equal(parseExplorerQuery({...base,product_id:'p1'}).product,'p1')
   for(const patch of [{dataset:'pg_catalog'},{source_id:'other-source'},{from:'2025-01-01'},{to:'2026-09-01'},{unknown:'x'},{variant_id:['x'] },{product_id:['x']},{product_id:' '},{product_id:'p1',dataset:'demo-historical-100000-v2'}])assert.throws(()=>parseExplorerQuery({...base,...patch}))

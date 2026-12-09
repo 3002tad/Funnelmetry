@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Users, ShoppingBag, ChartNoAxesCombined, Link2 } from 'lucide-react'
@@ -58,7 +59,7 @@ export function ReferenceCdcCandidatePanel({sourceId,range}:{sourceId:string;ran
         </section>
         {selectedStep && <section className="tpl-card tpl-funnel-selected" aria-label="Chi tiết bước hiện hành" style={{padding:20}}><h3>Chi tiết bước: {selectedStep.label}</h3><p className="mt-3 text-sm">{selectedStep.description}</p><p className="mt-3 text-sm">{number(selectedStep.value)} hành trình · {percent(selectedStep.value,t.entrants)} so với đầu phễu.</p></section>}
       </div>
-      <details className="tpl-card tpl-technical-details"><summary>Cấu hình phễu hiện hành · {data.profile_version}</summary><p className="tpl-small tpl-muted">{data.profile_id}@{data.profile_version} · {data.profile_status}. Khoảng vào phễu: {data.cohort.from ?? data.cohort.activation_at} → trước {data.cohort.to ?? 'hiện tại'} (UTC). Quality hợp lệ đến {data.quality_valid_until}. Coverage: {data.historical_gap_status}.</p></details>
+      <details className="tpl-card tpl-technical-details"><summary>Cấu hình phễu hiện hành · {data.profile_version}</summary><p className="tpl-small tpl-muted">{data.profile_id}@{data.profile_version} · {data.profile_status}. Khoảng vào phễu: {formatVietnamTime(data.cohort.from ?? data.cohort.activation_at)} → trước {formatVietnamTime(data.cohort.to, 'hiện tại')} (UTC+7). Quality hợp lệ đến {data.quality_valid_until}. Coverage: {data.historical_gap_status}.</p></details>
     </>}
   </section>
 }

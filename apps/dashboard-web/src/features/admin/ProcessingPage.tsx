@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
@@ -59,7 +60,7 @@ export default function ProcessingPage() {
       {workers?.reason && <p>Giám sát chưa được cấu hình.</p>}
       <div className="grid gap-3 sm:grid-cols-2">{workers?.workers.map(worker => <div key={worker.worker} className="rounded border p-3">
         <p className="font-medium">{worker.worker}</p><p>{worker.status}</p>
-        <p className="text-xs text-muted-foreground">Quan sát: {worker.checked_at}</p>
+        <p className="text-xs text-muted-foreground">Quan sát: {formatVietnamTime(worker.checked_at)}</p>
       </div>)}</div>
     </section>
     <section className="panel space-y-2 p-4">
@@ -67,7 +68,7 @@ export default function ProcessingPage() {
       <p>Phạm vi: các nhóm được cấu hình trên Kafka, gồm mọi nguồn; không theo bộ lọc source hoặc thời gian. Snapshot có thể được tái sử dụng trong 5 giây.</p>
       {lagQuery.isPending && <p role="status">Đang đọc offset từ Kafka…</p>}
       {lagQuery.isError && <p role="alert">Không tải được quan sát Kafka; không coi là lag bằng 0.</p>}
-      {lag && <p>Quan sát: {lag.checked_at} · {lag.status}{lag.reason ? ` · ${lag.reason}` : ''}</p>}
+      {lag && <p>Quan sát: {formatVietnamTime(lag.checked_at)} · {lag.status}{lag.reason ? ` · ${lag.reason}` : ''}</p>}
       {lag?.groups.map(group => <details key={`${group.group_id}/${group.topic}`} className="rounded border p-3">
         <summary className="cursor-pointer break-all">{group.group_id} · {group.topic} — {group.lag_offsets ?? 'Chưa xác minh'} offset · {group.status}
           <span className="mt-1 block text-sm">{group.membership?.status === 'OBSERVED' && group.membership.state
@@ -92,13 +93,13 @@ export default function ProcessingPage() {
     {query.isPending && <p role="status">Đang đọc số liệu xử lý…</p>}
     {query.isError && <p role="alert">Không đọc được số liệu. Kiểm tra API và quyền truy cập; không coi lỗi truy vấn là dữ liệu bằng 0.</p>}
     {snapshot && <>
-      <p className="text-sm text-muted-foreground">Kiểm tra lúc: {snapshot.checked_at}. Thời điểm xử lý và ghi nhận là hai giá trị lớn nhất độc lập, có thể thuộc hai event khác nhau; không lấy hiệu để tính độ trễ.</p>
+      <p className="text-sm text-muted-foreground">Kiểm tra lúc: {formatVietnamTime(snapshot.checked_at)}. Thời điểm xử lý và ghi nhận là hai giá trị lớn nhất độc lập, có thể thuộc hai event khác nhau; không lấy hiệu để tính độ trễ.</p>
       <div className="grid gap-4 lg:grid-cols-2">{snapshot.stages.map(stage => <section key={stage.stage} className="panel space-y-2 p-5">
         <h2 className="font-semibold">{descriptions[stage.stage]?.[0] ?? stage.stage}</h2>
         <p className="text-3xl font-semibold">{stage.retained_count}</p>
         <p className="text-sm text-muted-foreground">{descriptions[stage.stage]?.[1]}</p>
-        <p className="text-sm">Xử lý gần nhất (UTC): {stage.last_processed_at ?? 'Chưa có bản ghi'}</p>
-        <p className="text-sm">Ghi nhận gần nhất (UTC): {stage.last_recorded_at ?? 'Chưa có bản ghi'}</p>
+        <p className="text-sm">Xử lý gần nhất (UTC+7): {formatVietnamTime(stage.last_processed_at, 'Chưa có bản ghi')}</p>
+        <p className="text-sm">Ghi nhận gần nhất (UTC+7): {formatVietnamTime(stage.last_recorded_at, 'Chưa có bản ghi')}</p>
       </section>)}</div>
       <p className="text-sm">Không có bản ghi không chứng minh nguồn không phát event. Với KPI, cả hai mốc dùng applied_at; chưa có mốc telemetry riêng.</p>
       <Link to="/admin/quarantine" className="text-primary underline">Xem chi tiết Quarantine / Unsupported</Link>

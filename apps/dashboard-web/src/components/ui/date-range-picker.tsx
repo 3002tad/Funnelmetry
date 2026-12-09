@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from './button'
 import { dateWindow, defaultDateRange } from '../../lib/date-range'
-export function DateRangePicker({ value, onChange, zoneLabel = 'UTC' }: { value: string; onChange: (value: string) => void; zoneLabel?: string }) {
+export function DateRangePicker({ value, onChange, zoneLabel = 'UTC+7' }: { value: string; onChange: (value: string) => void; zoneLabel?: string }) {
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [error, setError] = useState('')
   useEffect(() => { const [a,b]=(value.includes('/')?value:defaultDateRange()).split('/');setFrom(a);setTo(b) }, [value])
   function apply(e: FormEvent) { e.preventDefault();try { const next=`${from}/${to}`;dateWindow(next);setError('');onChange(next) } catch {setError('Chọn khoảng ngày hợp lệ.')} }

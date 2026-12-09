@@ -1,3 +1,4 @@
+import { formatVietnamTime } from '../../lib/date-range'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -34,7 +35,7 @@ export default function CatalogPage({ kind }: { kind: 'metrics' | 'assets' }) {
     {query.isPending && <p role="status">Đang đọc catalog…</p>}
     {query.isError && <p role="alert" className="panel p-5">Không đọc được catalog hoặc chưa xác minh được bảng dữ liệu. Kiểm tra quyền truy cập và API rồi thử lại; đây không phải catalog rỗng.</p>}
     {catalog && meta && <>
-      <section className="panel space-y-2 p-5"><p className="font-medium">Catalog thử nghiệm — chưa phải định nghĩa được công bố chính thức</p><p className="break-words text-xs text-muted-foreground">{catalog.release_id} · {catalog.status} · Metadata: {meta.status} · Phiên bản {meta.version}</p><p className="text-sm">Đã kiểm tra liên kết với bảng/cột: {catalog.binding_status}. Không đồng nghĩa dữ liệu đã đầy đủ hoặc đối soát.</p><p className="text-sm">Chỉ đo giá trị đơn đã đặt, không phải doanh thu thanh toán. Không cộng chéo tiền tệ.</p><p className="text-xs text-muted-foreground">Kiểm tra lúc: {catalog.checked_at}. Catalog không phụ thuộc bộ lọc thời gian trên thanh điều hướng.</p></section>
+      <section className="panel space-y-2 p-5"><p className="font-medium">Catalog thử nghiệm — chưa phải định nghĩa được công bố chính thức</p><p className="break-words text-xs text-muted-foreground">{catalog.release_id} · {catalog.status} · Metadata: {meta.status} · Phiên bản {meta.version}</p><p className="text-sm">Đã kiểm tra liên kết với bảng/cột: {catalog.binding_status}. Không đồng nghĩa dữ liệu đã đầy đủ hoặc đối soát.</p><p className="text-sm">Chỉ đo giá trị đơn đã đặt, không phải doanh thu thanh toán. Không cộng chéo tiền tệ.</p><p className="text-xs text-muted-foreground">Kiểm tra lúc: {formatVietnamTime(catalog.checked_at)}. Catalog không phụ thuộc bộ lọc thời gian trên thanh điều hướng.</p></section>
       {kind === 'metrics' ? <>
         <label className="block text-sm">Tìm chỉ tiêu<input className="mt-2 block w-full rounded-lg border bg-background p-3" value={search} onChange={e => setSearch(e.target.value)} placeholder="Tên hoặc ID chỉ tiêu" /></label>
         {!definitions.length && <p>Không có chỉ tiêu khớp từ khóa.</p>}
