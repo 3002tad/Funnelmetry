@@ -1,0 +1,33 @@
+version: '3.8'
+services:
+  medusa-orders:
+    image: ${RECONCILIATION_IMAGE:?Pin the reconciliation worker image}
+    read_only: true
+    networks: [pipeline_data, source_cdc]
+    secrets: [pipeline_db_password, medusa_payment_read_url]
+    environment:
+      MEDUSA_READ_URL_FILE: /run/secrets/medusa_payment_read_url
+      POSTGRES_HOST: funnelmetry_vps_live_postgres
+      POSTGRES_DB: funnelmetry_handoff
+      POSTGRES_USER: funnelmetry
+      POSTGRES_PASSWORD_FILE: /run/secrets/pipeline_db_password
+    deploy:
+      replicas: 1
+      restart_policy: {condition: any, delay: 10s}
+      resources:
+        reservations: {cpus: '0.05', memory: 64M}
+        limits: {cpus: '0.50', memory: 256M}
+networks:
+  pipeline_data:
+    external: true
+    name: funnelmetry_vps_live_data
+  source_cdc:
+    external: true
+    name: funnelmetry_cdc_source
+secrets:
+  pipeline_db_password:
+    external: true
+    name: funnelmetry_vps_live_db_password_v1
+  medusa_payment_read_url:
+    external: true
+    name: funnelmetry_medusa_payment_read_url_v1

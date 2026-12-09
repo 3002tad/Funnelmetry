@@ -10,7 +10,7 @@ function rate(numerator, denominator) {
   return total === 0 ? null : number(numerator) / total
 }
 
-function reconciliationGate({ snapshots, provisional, reconciling, reconciled, degraded }) {
+function reconciliationGate({ snapshots, provisional, reconciling, reconciled, degraded, authorizationSnapshots }) {
   let state = "UNAVAILABLE"
   const reasons = []
   if (snapshots > 0) {
@@ -29,11 +29,13 @@ function reconciliationGate({ snapshots, provisional, reconciling, reconciled, d
   } else {
     reasons.push("NO_RECONCILIATION_EVIDENCE")
   }
+  if (authorizationSnapshots > 0) reasons.push("AUTHORIZED_ORDER_SCOPE_ONLY")
+  const eligible = state === "RECONCILED" && authorizationSnapshots === 0
   return Object.freeze({
     state,
-    eligible_for_authoritative_business_analysis: state === "RECONCILED",
-    eligible_window_count: reconciled,
-    ineligible_window_count: snapshots - reconciled,
+    eligible_for_authoritative_business_analysis: eligible,
+    eligible_window_count: authorizationSnapshots > 0 ? 0 : reconciled,
+    ineligible_window_count: authorizationSnapshots > 0 ? snapshots : snapshots - reconciled,
     reasons: Object.freeze(reasons),
   })
 }
@@ -478,6 +480,7 @@ export function createV2AnalyticsRepository({ query } = {}) {
         ),
         query(
           `SELECT COUNT(*)::bigint AS snapshots,
+                  COUNT(*) FILTER (WHERE s.entity_type = 'MEDUSA_AUTHORIZED_ORDER')::bigint AS authorization_snapshots,
                   COUNT(*) FILTER (WHERE COALESCE(c.window_state, s.window_state) = 'PROVISIONAL')::bigint AS provisional,
                   COUNT(*) FILTER (WHERE COALESCE(c.window_state, s.window_state) = 'RECONCILING')::bigint AS reconciling,
                   COUNT(*) FILTER (WHERE COALESCE(c.window_state, s.window_state) = 'RECONCILED')::bigint AS reconciled,
@@ -544,6 +547,7 @@ export function createV2AnalyticsRepository({ query } = {}) {
       const reconciliation = reconciliationRows[0] ?? {}
       const repairs = repairRows[0] ?? {}
       const snapshots = number(reconciliation.snapshots)
+      const authorizationSnapshots = number(reconciliation.authorization_snapshots)
       const comparisons = number(reconciliation.comparisons)
       const recordLevelComparisons = number(reconciliation.record_level_comparisons)
       const sourceCount = number(reconciliation.source_count)
@@ -642,7 +646,7 @@ export function createV2AnalyticsRepository({ query } = {}) {
             : rate(successfulCorrections, attemptedCorrections),
           last_repaired_at: repairs.last_repaired_at ?? null,
           last_verified_at: repairs.last_verified_at ?? null,
-          quality_gate: reconciliationGate(reconciliationStates),
+          quality_gate: reconciliationGate({ ...reconciliationStates, authorizationSnapshots }),
         }),
         unavailable_metrics: Object.freeze(unavailable),
       })
