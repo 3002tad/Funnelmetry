@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import { postgresConfig } from '../../shared/postgres-config.mjs'
 import { createReconciliationRepository } from './repository.js'
-import { authorizationTime, authorizedOrderRows } from '../../shared/medusa-authorized-orders.mjs'
+import { authorizationMappings, authorizationTime, authorizedOrderRows } from '../../shared/medusa-authorized-orders.mjs'
 
 const sourceId = 'medusa-reference'
 const entityType = 'MEDUSA_AUTHORIZED_ORDER'
@@ -64,10 +64,10 @@ async function reconcile({ source, target, repository, window }) {
       SELECT data->>'order_id' AS order_id, min(occurred_at) AS occurred_at
       FROM canonical_events
       WHERE source_id=$1 AND event_type='payment.authorized'
-        AND mapping_version='medusa-order-authorization-v1'
+        AND mapping_version=ANY($4::text[])
         AND occurred_at >= $2 AND occurred_at < $3
         AND nullif(data->>'order_id', '') IS NOT NULL
-      GROUP BY 1 ORDER BY 1`, [sourceId, window.start, window.end])
+      GROUP BY 1 ORDER BY 1`, [sourceId, window.start, window.end, authorizationMappings])
     const records = toRecords(rows)
     const asOf = iso(Date.now())
     const result = await repository.recordComparison({

@@ -12,3 +12,5 @@ export const authorizedOrderRows = `
      AND s.provider_id=p.provider_id AND NOT o.is_draft_order
      AND o.deleted_at IS NULL AND link.deleted_at IS NULL
      AND p.deleted_at IS NULL AND s.deleted_at IS NULL`
+export const authorizationMappings = ['medusa-order-authorization-v1', 'medusa-payment-authorization-cdc-v1']
+
