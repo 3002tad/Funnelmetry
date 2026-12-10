@@ -160,7 +160,7 @@ try {
   await check('observed quality keeps warning visible and details collapsed', async () => {
     await page.getByRole('link',{name:'Chất lượng dữ liệu',exact:true}).click()
     await page.getByText('Có dữ liệu cần kiểm tra; chưa đủ bằng chứng đối soát').waitFor()
-    const details=page.locator('details').filter({has:page.getByText('Chi tiết xử lý và đối soát',{exact:true})})
+    const details=page.locator('details').filter({has:page.getByText('Chi tiết chất lượng dữ liệu',{exact:true})})
     assert.equal(await details.getAttribute('open'),null)
     await details.locator('summary').click()
     await page.getByText('Chất lượng xử lý',{exact:true}).waitFor()
