@@ -39,6 +39,7 @@ export default function ProductsWorkspacePage() {
         retry: false, gcTime: 0,
     });
     const result = detail.isError ? undefined : detail.data, allPrices = result?.prices ?? [], contexts = [...new Set(allPrices.map(contextKey))], ctx = contexts.includes(context) ? context : contexts.find(c => c.endsWith(' · base')) || contexts[0], prices = allPrices.filter(p => contextKey(p) === ctx);
+    const currentPrices = result?.current_prices?.items.filter(price => price.status === 'PASS_SAMPLE_ONLY') ?? [];
     const currencyOf = (priceContext: string) => priceContext.split(' · ', 1)[0].toUpperCase();
     const contextLabel = (priceContext: string) => {
         const currency = currencyOf(priceContext);
@@ -65,7 +66,12 @@ export default function ProductsWorkspacePage() {
  <DesignCard title="Giá & mức quan tâm" className="tpl-price-panel" action={<Badge tone="warning">Chưa xác minh</Badge>}>
  <div id="price-interest"/>
  {dataset === 'observed' && result && <div className="tpl-price-summary"><div><small>Giá hiện tại · Medusa</small>
- {result.current_prices?.items.some(p => p.status === 'PASS_SAMPLE_ONLY') ? result.current_prices.items.filter(p => p.status === 'PASS_SAMPLE_ONLY').map(p => <strong key={p.region_id}>{p.region_name || p.region_id}: {p.amount} {p.currency_code?.toUpperCase()}</strong>) : <strong>{result.current_prices?.status === 'BLOCKED_BY_QUALITY' ? 'Đang chờ xác minh dữ liệu giá' : 'Chưa có giá khả dụng'}</strong>}
+ {currentPrices.length ? currentPrices.map((price, index) => (
+     <strong key={price.region_id}>
+         {currentPrices.length > 1 && <>{price.region_name?.trim() || `Khu vực ${index + 1}`}: </>}
+         {price.amount?.replace('.', ',')} {price.currency_code?.toUpperCase()}
+     </strong>
+ )) : <strong>{result.current_prices?.status === 'BLOCKED_BY_QUALITY' ? 'Đang chờ xác minh dữ liệu giá' : 'Chưa có giá khả dụng'}</strong>}
  </div><div><small>Lịch sử giá</small><strong>Chưa được thu thập</strong></div></div>}
  <>
  <div className="tpl-price-controls">{dataset === 'observed' && !!data?.products.length && <label>Sản phẩm<select value={detailProduct} onChange={e => { setProduct(e.target.value); setVariant(''); setContext(''); }}>{data.products.map(p => <option key={p.product_id} value={p.product_id}>{titles.get(p.product_id) || p.product_id}</option>)}</select></label>}
