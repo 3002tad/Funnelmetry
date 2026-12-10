@@ -21,9 +21,23 @@ export default function ProductsWorkspacePage() {
     useEffect(() => { setProduct(''); setVariant(''); setContext(''); }, [sourceId, dataset]);
     useEffect(() => { setFrom(vietnamCalendar(window.from).slice(0, 16)); setTo(vietnamCalendar(window.to).slice(0, 16)); }, [window]);
     const summary = useQuery({ queryKey: ['products-explore', user?.id, sourceId, dataset, window], queryFn: ({ signal }) => fetchExploration(sourceId, dataset, window, undefined, signal), retry: false, gcTime: 0 });
-    const data = summary.isError ? undefined : summary.data, detailProduct = dataset === 'observed' ? (data?.products.find(p => p.product_id === product)?.product_id ?? data?.products[0]?.product_id) : product, variants = (data?.variants ?? []).filter(v => !detailProduct || v.product_id === detailProduct), variantId = variants.some(v => v.variant_id === variant) ? variant : variants[0]?.variant_id;
+    const data = summary.isError ? undefined : summary.data;
+    const detailProduct = dataset === 'observed' ? (data?.products.find(p => p.product_id === product)?.product_id ?? data?.products[0]?.product_id) : product;
+    const variants = (data?.variants ?? []).filter(v => !detailProduct || v.product_id === detailProduct);
+    const selectedVariant = variants.find(v => v.variant_id === variant) ?? variants[0];
+    const variantId = selectedVariant?.variant_id;
+    const activityVariantId = selectedVariant?.catalog_only ? undefined : variantId;
+    const priceVariantId = selectedVariant?.catalog_only ? variantId : undefined;
     const start = Date.parse(from + '+07:00'), end = Date.parse(to + '+07:00'), valid = Number.isFinite(start) && Number.isFinite(end) && start < end && end - start <= 366 * 86400000;
-    const detail = useQuery({ queryKey: ['price-interest', user?.id, sourceId, dataset, from, to, variantId, detailProduct], queryFn: ({ signal }) => fetchExploration(sourceId, dataset, { from: new Date(start).toISOString(), to: new Date(end).toISOString() }, variantId, signal, dataset === 'observed' ? detailProduct || undefined : undefined), enabled: valid && (!!variantId || (dataset === 'observed' && !!detailProduct)), retry: false, gcTime: 0 });
+    const detail = useQuery({
+        queryKey: ['price-interest', user?.id, sourceId, dataset, from, to, activityVariantId, priceVariantId, detailProduct],
+        queryFn: ({ signal }) => fetchExploration(
+            sourceId, dataset, { from: new Date(start).toISOString(), to: new Date(end).toISOString() },
+            activityVariantId, signal, dataset === 'observed' ? detailProduct : undefined, priceVariantId,
+        ),
+        enabled: valid && (!!variantId || (dataset === 'observed' && !!detailProduct)),
+        retry: false, gcTime: 0,
+    });
     const result = detail.isError ? undefined : detail.data, allPrices = result?.prices ?? [], contexts = [...new Set(allPrices.map(contextKey))], ctx = contexts.includes(context) ? context : contexts.find(c => c.endsWith(' · base')) || contexts[0], prices = allPrices.filter(p => contextKey(p) === ctx);
     const currencyOf = (priceContext: string) => priceContext.split(' · ', 1)[0].toUpperCase();
     const contextLabel = (priceContext: string) => {
@@ -36,7 +50,7 @@ export default function ProductsWorkspacePage() {
     const stats = selected ? [
         { label: 'Sản phẩm đang chọn', value: titles.get(product) || product, detail: 'Danh mục cùng bộ dữ liệu' },
         { label: 'Lượt xem sản phẩm', value: number(selected.views), detail: 'Số lượt trong khoảng đã chọn' },
-        { label: 'Biến thể trả về', value: variants.length, detail: 'Tối đa 500 biến thể' },
+        { label: 'Biến thể trả về', value: variants.length },
         { label: 'Nguồn dữ liệu', value: dataset === 'observed' ? 'Observed' : 'Synthetic', detail: 'UNVERIFIED' },
     ] : [{ label: 'Sản phẩm trong catalog', value: number(data?.counts?.catalog_products), detail: 'Sản phẩm duy nhất' }, { label: 'Lượt xem sản phẩm', value: number(data?.daily.reduce((n, r) => n + Number(r.views), 0)), detail: 'Số lượt xem' }, { label: 'Sản phẩm đang hiển thị', value: products.length, detail: 'Top theo lượt xem trong khoảng đã chọn' }, { label: 'Nguồn dữ liệu', value: dataset === 'observed' ? 'Observed' : 'Synthetic', detail: 'UNVERIFIED' }];
     return <div className="tpl-page products-page"><PageHeader title="Sản phẩm" actions={<><Button variant="outline" disabled={summary.isFetching} onClick={() => { void summary.refetch(); if (valid && (variantId || (dataset === 'observed' && detailProduct))) void detail.refetch(); }}><RefreshCw size={14}/>Làm mới</Button><Button disabled={!data} onClick={() => downloadCsv('funnelmetry-products.csv', ['Sản phẩm', 'Lượt xem'], products.map(p => [titles.get(p.product_id) || p.product_id, p.views]))}><Download size={14}/>Xuất dữ liệu</Button></>}/>
@@ -55,10 +69,10 @@ export default function ProductsWorkspacePage() {
  </div><div><small>Lịch sử giá</small><strong>Chưa được thu thập</strong></div></div>}
  <>
  <div className="tpl-price-controls">{dataset === 'observed' && !!data?.products.length && <label>Sản phẩm<select value={detailProduct} onChange={e => { setProduct(e.target.value); setVariant(''); setContext(''); }}>{data.products.map(p => <option key={p.product_id} value={p.product_id}>{titles.get(p.product_id) || p.product_id}</option>)}</select></label>}
- {(dataset !== 'observed' || variants.length > 0) && <label>{dataset === 'observed' ? 'Biến thể' : 'Sản phẩm / variant'}<select value={variantId || ''} onChange={e => { setVariant(e.target.value); setContext(''); }}>{variants.map((v, i) => <option key={v.variant_id} value={v.variant_id}>{v.title} · variant {i + 1}</option>)}</select></label>}{dataset !== 'observed' && <label>Ngữ cảnh giá<select value={ctx || ''} onChange={e => setContext(e.target.value)}>{contexts.map(c => <option key={c} value={c}>{contextLabel(c)}</option>)}</select></label>}<label>Từ thời điểm UTC+7<input aria-label="Từ thời điểm UTC+7" type="datetime-local" value={from} onChange={e => setFrom(e.target.value)}/></label><label>Đến trước thời điểm UTC+7<input aria-label="Đến trước thời điểm UTC+7" type="datetime-local" value={to} onChange={e => setTo(e.target.value)}/></label></div>
+ {(dataset !== 'observed' || variants.length > 0) && <label>{dataset === 'observed' ? 'Biến thể' : 'Sản phẩm / variant'}<select value={variantId || ''} onChange={e => { setVariant(e.target.value); setContext(''); }}>{variants.map((v, i) => <option key={v.variant_id} value={v.variant_id}>{v.title} · {v.variant_title || "variant" + ' ' + (i + 1)}</option>)}</select></label>}{dataset !== 'observed' && <label>Ngữ cảnh giá<select value={ctx || ''} onChange={e => setContext(e.target.value)}>{contexts.map(c => <option key={c} value={c}>{contextLabel(c)}</option>)}</select></label>}<label>Từ thời điểm UTC+7<input aria-label="Từ thời điểm UTC+7" type="datetime-local" value={from} onChange={e => setFrom(e.target.value)}/></label><label>Đến trước thời điểm UTC+7<input aria-label="Đến trước thời điểm UTC+7" type="datetime-local" value={to} onChange={e => setTo(e.target.value)}/></label></div>
  {!valid && <p role="alert">Chọn khoảng thời gian hợp lệ, tối đa 366 ngày.</p>}{detail.isError && <p role="alert">Không tải được lịch sử giá. Hãy thử lại.</p>}{detail.isFetching && <p className="tpl-card-body tpl-semantic-footnote">Đang đọc giá và lượt xem…</p>}
- {result && valid && <><div className="tpl-price-summary">{[['Giá đầu khoảng', money(at(start))], ['Giá cuối khoảng', money(at(end - 1))], [variantId ? 'Lượt xem variant' : 'Lượt xem sản phẩm', number(result.daily.reduce((n, r) => n + Number(r.views), 0))], ['Mốc hiệu lực mới trong khoảng', prices.filter(p => Date.parse(p.effective_at) > start && Date.parse(p.effective_at) < end).length]].filter((_, index) => dataset !== 'observed' || index === 2).map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div><PriceChart prices={prices} daily={result.daily} start={start} end={end} showPrice={dataset !== 'observed'} context={ctx ? contextLabel(ctx) : 'Chưa có bản giá'}/>{dataset !== 'observed' && <PriceHistory prices={prices}/>}</>}
- {!variantId && !summary.isFetching && <div className="tpl-empty">{detailProduct ? 'Chưa ghi nhận mã biến thể để tra giá cho sản phẩm này.' : 'Không có dữ liệu biến thể trong khoảng đã chọn.'}</div>}
+ {result && valid && <><div className="tpl-price-summary">{[['Giá đầu khoảng', money(at(start))], ['Giá cuối khoảng', money(at(end - 1))], [activityVariantId ? 'Lượt xem variant' : 'Lượt xem sản phẩm', number(result.daily.reduce((n, r) => n + Number(r.views), 0))], ['Mốc hiệu lực mới trong khoảng', prices.filter(p => Date.parse(p.effective_at) > start && Date.parse(p.effective_at) < end).length]].filter((_, index) => dataset !== 'observed' || index === 2).map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div><PriceChart prices={prices} daily={result.daily} start={start} end={end} showPrice={dataset !== 'observed'} context={ctx ? contextLabel(ctx) : 'Chưa có bản giá'}/>{dataset !== 'observed' && <PriceHistory prices={prices}/>}</>}
+ {!variantId && !summary.isFetching && <div className="tpl-empty">{detailProduct ? 'Chưa có mã biến thể để tra giá cho sản phẩm này.' : 'Không có dữ liệu biến thể trong khoảng đã chọn.'}</div>}
  </>
  </DesignCard>
  </div>;

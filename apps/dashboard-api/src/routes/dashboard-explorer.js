@@ -17,13 +17,16 @@ export function parseExplorerQuery(input) {
   const scope=parseV2AnalyticsQuery(input), dataset=input.dataset??'observed'
   const timeZone = input.time_zone ?? 'UTC'
   if (!['UTC', 'Asia/Ho_Chi_Minh'].includes(timeZone)) throw Error('invalid_time_zone')
-  if(Object.keys(input).some(k=>!['source_id','from','to','dataset','variant_id','product_id','time_zone'].includes(k))||scope.sourceId!=='medusa-reference'||!scope.from||!scope.to||Date.parse(scope.to)-Date.parse(scope.from)>366*86400000||!['observed',...DEMO_DATASETS].includes(dataset))throw Error('invalid_explorer_query')
+  if(Object.keys(input).some(k=>!['source_id','from','to','dataset','variant_id','product_id','price_variant_id','time_zone'].includes(k))||scope.sourceId!=='medusa-reference'||!scope.from||!scope.to||Date.parse(scope.to)-Date.parse(scope.from)>366*86400000||!['observed',...DEMO_DATASETS].includes(dataset))throw Error('invalid_explorer_query')
   const variant=input.variant_id??null
   if(variant!==null&&(typeof variant!=='string'||!variant.trim()||variant.length>200))throw Error('invalid_variant')
   const product=input.product_id??null
   if(product!==null && dataset!=='observed')throw Error('invalid_product_scope')
   if(product!==null&&(typeof product!=='string'||!product.trim()||product.length>200))throw Error('invalid_product')
-  return {...scope,dataset,variant,product,timeZone}
+  const priceVariant=input.price_variant_id??null
+  if(priceVariant!==null&&(dataset!=='observed'||!product||variant!==null||
+    typeof priceVariant!=='string'||!priceVariant.trim()||priceVariant.length>200))throw Error('invalid_price_variant')
+  return {...scope,dataset,variant,product,priceVariant,timeZone}
 }
 export function createDashboardExplorerRouter({execute=query,readOnly=repeatableReadOnlyTransaction,
   readCurrent=query,offerEnabled=config.features.cdcReferenceOffer}={}) {
@@ -34,7 +37,7 @@ export function createDashboardExplorerRouter({execute=query,readOnly=repeatable
       let scope
       try {
         scope = parseExplorerQuery(req.query)
-        if (scope.variant || scope.product) throw Error('invalid_export_filter')
+        if (scope.variant || scope.product || scope.priceVariant) throw Error('invalid_export_filter')
       } catch {
         return res.status(400).json({ error: 'invalid_event_export_query' })
       }
@@ -102,12 +105,26 @@ export function createDashboardExplorerRouter({execute=query,readOnly=repeatable
           GROUP BY 1,2 ORDER BY 2,1 LIMIT 500`,args)
         const titles=new Map(products.map(p=>[p.product_id,p.reference?.title]))
         variants=variants.map(v=>({...v,title:titles.get(v.product_id)||v.product_id}))
+        if (!s.variant && product_reference_status === 'AVAILABLE') {
+          const catalogVariants = await sql(`SELECT v.variant_id, v.product_id, p.title,
+                  v.title AS variant_title
+            FROM current_product_reference_names_cdc p
+            JOIN catalog_cdc_variants_current v
+              ON v.source_id=p.source_id AND v.coverage_epoch_id=p.coverage_epoch_id
+              AND v.product_id=p.product_id AND NOT v.soft_deleted
+            WHERE p.source_id=$1 AND p.product_id=ANY($2::text[])
+            ORDER BY v.product_id, v.variant_id LIMIT 500`, [s.sourceId, products.map(p => p.product_id)])
+          const observedIds = new Set(variants.map(v => v.variant_id))
+          variants.push(...catalogVariants.filter(v => !observedIds.has(v.variant_id))
+            .map(v => ({...v, catalog_only:true})))
+        }
       }
       if(demo){variants=await sql(`SELECT v.variant_id,v.product_id,p.title FROM funnelmetry_demo.catalog_variants v JOIN funnelmetry_demo.catalog_products p ON p.dataset_id=v.dataset_id AND p.product_id=v.product_id WHERE v.dataset_id=$1 ORDER BY p.title,v.variant_id LIMIT 500`,[s.dataset]);coverage=await sql('SELECT domain,status,interval_start,interval_end FROM funnelmetry_demo.coverage WHERE dataset_id=$1 ORDER BY domain',[s.dataset]);if(s.variant)prices=await sql(`SELECT effective_at,valid_to,currency,amount_minor,channel,region,price_rule FROM funnelmetry_demo.offer_prices WHERE dataset_id=$1 AND variant_key=$4 AND effective_at < $3::timestamptz AND (valid_to IS NULL OR valid_to > $2::timestamptz) ORDER BY effective_at`,args.slice(0,4))}
       return {daily:[...dates.values()].sort((a,b)=>a.date.localeCompare(b.date)),event_types,counts,observed_activity,product_reference_status,utm,products,keywords,variants,prices,coverage}
     });
-    if(s.dataset==='observed' && s.variant) data.current_prices=offerEnabled
-      ? await readObservedProductPrices(readOnly,readCurrent,s.sourceId,s.variant)
+    const priceVariant = s.priceVariant ?? s.variant
+    if(s.dataset==='observed' && priceVariant) data.current_prices=offerEnabled
+      ? await readObservedProductPrices(readOnly,readCurrent,s.sourceId,priceVariant,s.product)
       : {status:'DISABLED',items:[]};
     return res.json({source_id:s.sourceId,dataset:s.dataset,origin:s.dataset==='observed'?'OBSERVED_SOURCE':'SYNTHETIC_BACKFILL',quality:'UNVERIFIED',window:{from:s.from,to:s.to,basis:'occurred_at'},contract:{id:'dashboard-exploration-v1',grain:'event × source/dataset × UTC day',official:false,limitations:['Empty buckets are not evidence of zero source activity or complete coverage.','Synthetic data does not certify observed history.','Counts are events, not unique customers or conversions.','Price rows are per variant/currency/channel/region/rule; no effective checkout-price resolution.']},...data})}catch{return res.status(503).json({error:'exploration_unavailable',message:'Không có view/quyền đọc hoặc truy vấn chưa hoàn tất. Không coi đây là dữ liệu bằng 0.'})}
   });return router

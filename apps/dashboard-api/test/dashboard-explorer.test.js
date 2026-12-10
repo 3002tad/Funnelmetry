@@ -105,7 +105,54 @@ test('exploration limits source, dataset, time window and disallows extra query 
   assert.throws(()=>parseExplorerQuery({...base,time_zone:"UTC'"}))
   assert.equal(parseExplorerQuery(base).dataset,'observed')
   assert.equal(parseExplorerQuery({...base,product_id:'p1'}).product,'p1')
+  assert.equal(parseExplorerQuery({...base,product_id:'p1',price_variant_id:'v1'}).priceVariant,'v1')
+  assert.throws(()=>parseExplorerQuery({...base,price_variant_id:'v1'}))
+  assert.throws(()=>parseExplorerQuery({...base,product_id:'p1',variant_id:'v1',price_variant_id:'v1'}))
   for(const patch of [{dataset:'pg_catalog'},{source_id:'other-source'},{from:'2025-01-01'},{to:'2026-09-01'},{unknown:'x'},{variant_id:['x'] },{product_id:['x']},{product_id:' '},{product_id:'p1',dataset:'demo-historical-100000-v2'}])assert.throws(()=>parseExplorerQuery({...base,...patch}))
+})
+test('catalog variants can look up current prices while keeping product-level views', async () => {
+  const catalogVariant = { variant_id:'v1', product_id:'p1', title:'Yellow Peeler', variant_title:'Default' }
+  let priceLookup = false
+  const app = express()
+  app.use(createDashboardExplorerRouter({
+    execute: async () => [{ role:'analyst', is_active:true, session_version:1 }],
+    offerEnabled: true,
+    readOnly: work => work(async (sql, args) => {
+      if (sql.includes('JOIN inventory_price_cdc_quality_lease')) {
+        priceLookup = true
+        assert.deepEqual(args, ['medusa-reference'])
+        return [{ ready:false }]
+      }
+      if (sql.includes('to_regclass')) return [{ installed:true }]
+      if (sql.includes('FROM catalog_cdc_binding')) return [{ readable:true }]
+      if (sql.includes('JOIN catalog_cdc_variants_current')) {
+        assert.deepEqual(args, ['medusa-reference', ['p1']])
+        return [catalogVariant]
+      }
+      if (sql.includes('FROM current_product_reference_names_cdc')) return [{ product_id:'p1', title:'Yellow Peeler' }]
+      assert.deepEqual(args, ['medusa-reference', '2026-11-18T00:00:00.000Z', '2026-11-19T00:00:00.000Z', null, 'p1'])
+      if (sql.includes("AS product_id,count")) return [{ product_id:'p1', views:'7' }]
+      if (sql.includes('AS searches')) return [{ date:'2026-11-18', total:'7', views:'7', searches:'0' }]
+      return []
+    }),
+  }))
+  const server = app.listen(0, '127.0.0.1')
+  await new Promise(resolve => server.once('listening', resolve))
+  try {
+    const token = jwt.sign({ sub:'owner', role:'analyst', session_version:1 }, process.env.JWT_SECRET)
+    const url = `http://127.0.0.1:${server.address().port}/api/v2/analytics/explorer?source_id=medusa-reference&from=2026-11-18&to=2026-11-19&product_id=p1&price_variant_id=v1`
+    const response = await fetch(url, { headers:{ Authorization:`Bearer ${token}` } })
+    assert.equal(response.status, 200)
+    const data = await response.json()
+    assert.deepEqual(data.variants, [{ ...catalogVariant, catalog_only:true }])
+    assert.equal(data.daily[0].views, '7')
+    assert.equal(priceLookup, true)
+    assert.deepEqual(data.current_prices, { status:'BLOCKED_BY_QUALITY', items:[] })
+    assert.deepEqual(data.prices, [])
+  } finally {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  }
 })
 test('exploration enforces live identity, parameterizes dataset/variant and preserves errors and origin',async()=>{
   let role='analyst',version=1,fail=false,calls=0

@@ -2,14 +2,14 @@ import { LEASE_RECHECK_SQL, offerLeaseUnchanged } from './reference-cdc-offer-le
 import { STAGE2_TABLES, resolveReferenceOffer } from './reference-cdc-offer.js'
 
 // Current reference prices are separate from effective-dated price history.
-export async function readObservedProductPrices(readOnly, readCurrent, sourceId, variantId) {
+export async function readObservedProductPrices(readOnly, readCurrent, sourceId, variantId, productId) {
   try {
     const result = await readOnly(async sql => {
       const [lease] = await sql(LEASE_RECHECK_SQL, [sourceId])
       if (!offerLeaseUnchanged(lease ?? {}, lease)) return {status:'BLOCKED_BY_QUALITY',items:[]}
       const [variant] = await sql(`SELECT variant_id,product_id,soft_deleted FROM catalog_cdc_variants_current
         WHERE source_id=$1 AND coverage_epoch_id=$2 AND variant_id=$3`, [sourceId,lease.catalog_epoch_id,variantId])
-      if (!variant) return {status:'UNAVAILABLE',items:[]}
+      if (!variant || (productId && variant.product_id !== productId)) return {status:'UNAVAILABLE',items:[]}
       const [product] = await sql(`SELECT product_id,status,soft_deleted FROM catalog_cdc_products_current
         WHERE source_id=$1 AND coverage_epoch_id=$2 AND product_id=$3`, [sourceId,lease.catalog_epoch_id,variant.product_id])
       const raw = await sql(`SELECT table_name,payload,soft_deleted FROM inventory_price_cdc_context_current
