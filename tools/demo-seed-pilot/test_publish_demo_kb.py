@@ -13,6 +13,13 @@ spec.loader.exec_module(kb)
 
 
 class GuideReviewTest(unittest.TestCase):
+    def test_row_quality_and_source_status_do_not_claim_other_lifecycle_scopes(self):
+        self.assertIn("orders.status='pending'", self.content)
+        self.assertIn("It does not prove that payment", self.content)
+        self.assertIn("they were not checked", self.content)
+        self.assertIn("does not contradict READY_FOR_DEMO", self.content)
+        self.assertIn("only when the applicable coverage/release evidence was actually read", self.content)
+
     def test_retention_keeps_current_and_newest_previous_demo_only(self):
         spaces=[{'name':'funnelmetry-demo-old','id':1}, {'name':'funnelmetry-demo-previous','id':2}, {'name':'unrelated','id':9}]
         deleted,kept=kb.demo_space_retention(spaces,'funnelmetry-demo-new',2)

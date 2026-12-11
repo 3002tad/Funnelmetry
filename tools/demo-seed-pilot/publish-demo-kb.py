@@ -16,7 +16,7 @@ import time
 from urllib.request import Request, urlopen
 
 RELEASE = "demo-commerce-analysis@1.2.4"
-GUIDE_REVISION = "2026-12-08.1"
+GUIDE_REVISION = "2026-12-11.1"
 DEFINITION_SHA = "47faadb3643405a7c9e3579b3e2a40280e6e02dc97a0ce9d8f7e77e5b0adad7e"
 LEGACY_EMBEDDING_MODEL = "text-embedding-v3"
 DEFAULT_EMBEDDING_MODEL = "qwen3.7-text-embedding"
@@ -118,6 +118,8 @@ def guide(definition):
         "Đơn vị tiền / monetary units: order_lines.unit_amount_minor, order_lines.line_total_minor and payments.amount_minor are minor currency units. The published value measures are grouped by currency; a sum across currencies is not a single comparable monetary amount. A minor-unit number is not already a major-unit price. A display conversion requires the currency and its exponent; this guide does not declare a universal divide-by-100 rule. Ordered line value, CAPTURED and REFUNDED are distinct measures, and reference_state=ON does not replace any of them.",
         "Stocked minus reserved is a physical scenario position, not a sellable Medusa stock measure.",
         "Order reference_state=ON is synthetic state, not proof of paid revenue or live conversion.",
+        "Order lifecycle / trạng thái đơn: orders.status='pending' is the stored source status. It does not prove that payment, fulfillment, delivery or reference completion has not happened. Describe the source status literally; analyze order reference_state, payment actions and fulfillment transitions separately using their published definitions. When those sources were not queried, say they were not checked, not that no paid or delivered orders exist. Counting all order records includes both ON and OFF unless an explicit filter says otherwise.",
+        "Quality scopes / phạm vi chất lượng: analytical_quality='UNVERIFIED' on an exploration row does not contradict READY_FOR_DEMO for a fixture verified against its manifest. READY_FOR_DEMO verifies fixture counts and session bounds only; it does not certify observed-source lifecycle, production quality or official business metrics. Preserve the row flag and report fixture verification separately only when the applicable coverage/release evidence was actually read. Without that evidence, state that fixture verification was not checked rather than declaring the entire dataset unverified. Synthetic provenance remains explicit regardless of fixture verification.",
         "Monthly November 2026 is only four synthetic days, so compare periods of equal duration when describing trends.",
         "Descriptive rates: cart-linked sessions / sessions is cart-link coverage, not an add-to-cart rate. Order records / sessions and order records / cart-linked sessions are aggregate ratios at different grains, not sequential conversion. A conversion metric requires the same linked cohort, temporal ordering, deduplication, an explicit order reference-state filter and a compatible definition. A pending order status does not establish payment or fulfillment.",
         "Calendar comparisons: first/last weeks inside a month may have fewer observed days; a week number must state its convention (ISO weeks differ from strftime %U). Raw partial-week totals are not comparable to full-week totals. Half-month mean differences and moving averages are descriptive statistics, not significance tests or proof of stable weekly behavior. Statistical significance requires a suitable test, assumptions and uncertainty estimate.",
