@@ -1,5 +1,23 @@
 # DB-GPT identity integration
 
+## Chat lifetime during module navigation
+
+The authenticated Pipeline shell retains the AI iframe after the first visit to
+`/ai`, hiding it when another Pipeline module is selected. Returning to `/ai`
+reuses that iframe and its session; it does not perform another handoff merely
+because the route changed. The iframe is removed on logout or loss of the AI
+role. Theme messages continue to reach the retained workspace.
+
+DB-GPT must also retain its root chat page when navigating between its own
+modules. The chat keeps its conversation route while hidden so a module's query
+parameters cannot reset the active conversation. Dashboard framing applies to
+the dashboard page only, leaving the retained chat mounted.
+
+This keeps the existing browser stream attached during client-side module
+navigation. It does not introduce server background jobs: refreshing, closing
+the tab, a full-document navigation or losing the connection can still interrupt
+the run. The explicit Stop action continues to cancel the current request.
+
 2026-11-04: The AI hostname continues to use Cloudflare Tunnel, but its
 Cloudflare Access login has been removed for the unified Pipeline session flow.
 The DB-GPT API still verifies the Pipeline session and role. An unauthenticated

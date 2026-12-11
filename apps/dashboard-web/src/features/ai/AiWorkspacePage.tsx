@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useNavigate, useOutletContext } from "react-router-dom"
+import { useNavigate } from "react-router-dom"
 import type { ShellContext } from "../../app/AppShell"
 import { useAuth } from "../../auth/AuthContext"
 import { establishAiSession } from "../../lib/ai-handoff"
 
 const frameName = "funnelmetry-ai-workspace"
 
-export function AiWorkspacePage() {
+export function AiWorkspacePage({ theme, setThemePreference }: Pick<ShellContext, "theme" | "setThemePreference">) {
   const { token, user } = useAuth()
-  const { theme, setThemePreference } = useOutletContext<ShellContext>()
   const navigate = useNavigate()
   const aiUrl = import.meta.env.VITE_DB_GPT_URL
   const frameRef = useRef<HTMLIFrameElement>(null)

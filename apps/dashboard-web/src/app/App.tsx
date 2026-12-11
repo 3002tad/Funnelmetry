@@ -5,7 +5,6 @@ import { LoginPage } from "../features/auth/LoginPage"
 import { useAuth } from "../auth/AuthContext"
 import { navigation } from './navigation'
 import { UnavailablePage } from './UnavailablePage'
-import { AiWorkspacePage } from '../features/ai/AiWorkspacePage'
 
 const AdminWorkspacePage = lazy(() => import('../features/admin/AdminWorkspacePage'))
 const ScalingPage = lazy(() => import('../features/admin/ScalingPage'))
@@ -66,7 +65,8 @@ export function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedShell />}>
           <Route index element={<Landing />} />
-          <Route path="/ai" element={<AiWorkspacePage />} />
+          {/* The authenticated shell owns the persistent AI iframe. */}
+          <Route path="/ai" element={null} />
           <Route element={<PermissionGate permission="analytics.read" />}>
           <Route path="/overview" element={<OverviewPage />} />
           <Route path="/funnels" element={<FunnelsPage />} />

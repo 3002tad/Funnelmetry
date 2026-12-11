@@ -13,6 +13,7 @@ import { visibleNavigation } from "./navigation"
 import { useThemePreference } from "./useThemePreference"
 import { PageErrorBoundary } from "./PageErrorBoundary"
 import { DesignDialog } from '../components/ui/design-dialog'
+import { AiWorkspacePage } from '../features/ai/AiWorkspacePage'
 
 export type ShellContext = { range: string; setRange: (range:string)=>void; datasetLabel:string; dataset:string; setDataset:(id:string)=>void; workspace: string; sourceId: string; theme: ThemePreference; setThemePreference: (next: ThemePreference) => Promise<void> }
 
@@ -71,6 +72,9 @@ export function AppShell() {
   })
   const groups = visibleNavigation(user?.permissions || [])
   const inAi = location.pathname === "/ai"
+  const [aiVisited, setAiVisited] = useState(inAi)
+  const aiAllowed = user?.role === "super_admin" || user?.role === "analyst"
+  useEffect(() => { if (inAi) setAiVisited(true) }, [inAi])
   const labels: Record<string,string> = { "Tổng quan":"Overview", "Hành trình chuyển đổi":"Conversion journeys", "Sản phẩm":"Products", "Sự kiện":"Events", "Chất lượng dữ liệu":"Data quality", "Tổng quan Pipeline":"Pipeline overview", "Nguồn dữ liệu":"Data sources", "Điều tra sự kiện":"Event investigation", "Tài khoản & phân quyền":"Users & roles", "Audit tài khoản":"Account audit" }
   const shownGroups = preferences.data?.preferences.language === "en" ? groups.map(group=>({...group,items:group.items.map(item=>({...item,label:labels[item.label]||item.label}))})) : groups
   const sidebarRef = useRef<HTMLElement>(null)
@@ -142,7 +146,11 @@ export function AppShell() {
   }, [menu])
 
   return <><TemplateShell admin={adminMode} inAi={inAi} workspace={workspace} label={current?.label||(location.pathname==='/settings'?'Thiết lập cá nhân':'Funnelmetry')} initials={accountInitials} name={accountName} menu={menu} collapsed={collapsed} dark={theme==='dark'} themeDisabled={themeSaving||preferences.isPending} themeError={themeError} groups={shownGroups} sidebarRef={sidebarRef} contentRef={contentRef} mainRef={mainRef} closeRef={closeButtonRef} menuRef={menuButtonRef} onCloseMenu={closeMenu} onMenu={()=>setMenu(true)} onCollapse={()=>setCollapsed(v=>!v)} onLogout={logout} onCommand={()=>{setCommand('');setCommandOpen(true)}} onNotifications={()=>setNotificationOpen(true)} onTheme={()=>void changeTheme(document.documentElement.classList.contains('dark')?'light':'dark')}>
-    <PageErrorBoundary key={location.pathname}><Outlet context={{range,setRange,datasetLabel,dataset,setDataset,workspace,sourceId:analyticsSourceId,theme,setThemePreference:changeTheme} satisfies ShellContext}/></PageErrorBoundary>
+    {aiAllowed && (inAi || aiVisited) && <div key={`ai-${user?.id}`} hidden={!inAi} aria-hidden={!inAi} className={inAi ? "flex h-full min-h-0 flex-1 flex-col" : "hidden"}>
+      <PageErrorBoundary><AiWorkspacePage theme={theme} setThemePreference={changeTheme} /></PageErrorBoundary>
+    </div>}
+    {!inAi && <PageErrorBoundary key={location.pathname}><Outlet context={{range,setRange,datasetLabel,dataset,setDataset,workspace,sourceId:analyticsSourceId,theme,setThemePreference:changeTheme} satisfies ShellContext}/></PageErrorBoundary>}
+    {inAi && !aiAllowed && <p role="alert">Tài khoản chưa có quyền truy cập Trợ lý AI.</p>}
   </TemplateShell>
     {commandOpen&&<DesignDialog title="Tìm trang / chức năng" onClose={()=>setCommandOpen(false)}><input className="tpl-command-input" autoComplete="off" aria-label="Tìm trang" placeholder="Tìm trang hoặc chức năng…" value={command} onChange={e=>setCommand(e.target.value)}/><div className="tpl-command-results">{[...shownGroups.flatMap(g=>g.items),{path:'/settings',label:'Thiết lập cá nhân'}].filter(item=>item.label.toLowerCase().includes(command.toLowerCase())).map(item=><button key={item.path} onClick={()=>{setCommandOpen(false);navigate(item.path)}}>{item.label}<ChevronRight size={14}/></button>)}</div></DesignDialog>}
     {notificationOpen&&<DesignDialog title="Thông báo workspace" onClose={()=>setNotificationOpen(false)}><p className="tpl-semantic-footnote">Hệ thống chưa cung cấp nguồn thông báo cho tài khoản này.</p></DesignDialog>}
