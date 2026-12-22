@@ -29,8 +29,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     await execute(config, statePath, adapter, {
       apply: true, recoveryApply: config.version === 2 || config.recovery.enabled === true, intervalMs, signal: abort.signal,
     });
-  } catch {
-    console.error('Controller stopped safely; review release evidence, state and broker.');
+  } catch (error) {
+    const known = new Set(['STATE_CONFIG_MISMATCH', 'UNCERTAIN_ACTION_OPERATOR_REVIEW',
+      'RUNNER_ACTIVE', 'BROKER_REQUEST_DENIED_OR_FAILED', 'ACTUATOR_UNCONFIRMED']);
+    console.error(JSON.stringify({ event: 'CONTROLLER_STOPPED',
+      code: known.has(error?.message) ? error.message : 'CONTROLLER_FAILURE',
+      review: 'Inspect release evidence, persisted state and broker.' }));
     process.exitCode = 1;
   }
 }

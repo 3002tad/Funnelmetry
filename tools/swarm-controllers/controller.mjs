@@ -458,6 +458,58 @@ export async function status(config, path, now = Date.now()) {
   };
 }
 
+// Operator-only reconciliation. Never replays the actuator or resets history.
+export async function reconcileRecovery(config, path, adapter, expectedPending,
+  { clock = Date.now, reviewRef } = {}) {
+  validateConfig(config);
+  if (!/^[a-zA-Z0-9._:-]{8,160}$/.test(reviewRef || '')) throw Error('REVIEW_REFERENCE_REQUIRED');
+  if (await sessionExists(path)) throw Error('RUNNER_ACTIVE');
+  return locked(path, async () => {
+    const data = readState(config, JSON.parse(await readFile(path, 'utf8')), { allowPending: true });
+    const pending = data.pending;
+    if (!pending || pending.kind !== 'RECOVERY' || !expectedPending || hash(pending) !== hash(expectedPending) ||
+      !integer(pending.at) || !integer(pending.serviceVersion) || !Array.isArray(pending.taskIds) ||
+      !pending.taskIds.length || pending.taskIds.some(id => typeof id !== 'string' || !id)) {
+      throw Error('RECOVERY_PENDING_CHANGED');
+    }
+    const now = clock();
+    if (!integer(now) || now < pending.at ||
+      now < (data.recovery.lastObservedAt ?? 0) || now < (data.autoscale.lastObservedAt ?? 0)) {
+      throw Error('REVIEW_CLOCK_INVALID');
+    }
+    const before = await adapter.discover();
+    const service = verifyService(config, await adapter.inspectService());
+    const targets = before.targets;
+    if (service.id !== pending.serviceId || service.version < pending.serviceVersion ||
+      service.id !== before.service.id || service.version !== before.service.version ||
+      service.replicas !== before.service.replicas || targets.length !== service.replicas || !targets.length ||
+      targets.some(t => !t.running || !integer(t.startedAt) || t.startedAt > now || pending.taskIds.includes(t.taskId))) {
+      throw Error('RECOVERY_REPLACEMENT_UNVERIFIED');
+    }
+    for (const target of targets) {
+      const health = await adapter.health(target), identity = await adapter.identity(target);
+      if (health.liveness !== 'alive' || health.readiness !== true ||
+        identity.mode !== 'container' || identity.groupId !== config.groupId || identity.topic !== config.topic ||
+        JSON.stringify(identity.topics ?? [identity.topic]) !== JSON.stringify(inputTopics(config)) ||
+        typeof identity.instanceId !== 'string' || typeof identity.clientId !== 'string' ||
+        await adapter.dependencies(target) !== true) throw Error('RECOVERY_REPLACEMENT_UNVERIFIED');
+    }
+    const after = await adapter.discover();
+    if (JSON.stringify(after) !== JSON.stringify(before)) throw Error('TOPOLOGY_CHANGED');
+    data.pending = null;
+    // Preserve attempts, circuit and cooldown. New observations decide health.
+    data.recovery = { ...data.recovery, awaitingTask: null, awaitingReplicas: null,
+      awaitingSince: null, awaitingPeers: null, lastObservedAt: null, failures: 0, status: 'DEGRADED' };
+    data.autoscale = { ...data.autoscale, lastObservedAt: null, pending: false };
+    data.audit = [...data.audit, { at: now, service: config.service, reviewRef,
+      reason: 'PENDING_RECOVERY_RECONCILED', result: 'CURRENT_HEALTHY_REPLACEMENT_VERIFIED',
+      action: 'HOLD', previousPending: pending, serviceId: service.id, serviceVersion: service.version,
+      image: config.image, taskIds: targets.map(t => t.taskId) }].slice(-200);
+    await durableSave(path, data);
+    return { reconciled: true, service: config.service, taskIds: targets.map(t => t.taskId) };
+  });
+}
+
 export async function run(config, path, adapter, { apply = false, intervalMs = 30000,
   clock = Date.now, signal, recoveryApply = true } = {}) {
   validateConfig(config);

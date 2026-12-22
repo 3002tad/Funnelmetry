@@ -25,6 +25,16 @@ export function fleetConfigs(config) {
 
 export const fleetStatePath = (base, service) => `${base}.${service}.json`;
 
+export async function fleetReviewHolds(config, base, now = Date.now()) {
+  const held = [];
+  for (const c of fleetConfigs(config)) {
+    if ((await status(c, fleetStatePath(base, c.service), now)).pendingOperatorReview) {
+      held.push(c.service);
+    }
+  }
+  return held;
+}
+
 export async function initializeFleet(config, base) {
   for (const c of fleetConfigs(config)) await initialize(c, fleetStatePath(base, c.service));
 }
@@ -44,6 +54,14 @@ export async function runFleet(config, base, adapterFor, {
       await mkdir(`${path}.session`); leases.push(`${path}.session`);
     }
     while (!signal?.aborted) {
+      const held = await fleetReviewHolds(config, base, clock());
+      if (held.length) {
+        report(JSON.stringify({ at: clock(), action: 'HOLD',
+          reason: 'UNCERTAIN_ACTION_OPERATOR_REVIEW', services: held, scope: 'entire_fleet' }));
+        try { await delay(intervalMs, undefined, { signal }); }
+        catch (error) { if (error.name !== 'AbortError') throw error; }
+        continue;
+      }
       for (const c of configs) {
         if (signal?.aborted) break;
         const result = await tick(c, fleetStatePath(base, c.service), adapterFor(c),

@@ -1,5 +1,29 @@
 # Swarm Autoscaler and Level-2 Recovery Controller
 
+## Pending recovery review
+
+A pending action pauses the entire fleet before the next observation cycle. The
+runner stays alive, reports the affected service names and permits no fleet
+actuation until an operator reviews the persisted action. Other unexpected
+failures still stop the runner.
+
+To close an old RECOVERY request after its old tasks have disappeared, stop the
+controller, back up its state, and save the exact pending object to a separate
+JSON file. Run on the manager with the same config and reviewed state file.
+
+```bash
+node tools/swarm-controllers/reconcile-recovery.mjs config.json kpi-projector \
+  state.json.kpi-projector.json expected-pending.json operator-review-reference
+```
+
+The command rejects an active runner, changed pending object, mismatched
+service/image, unready replacement, old task still present, unavailable
+dependencies or changing topology. It records the old pending object and current
+replacement in the audit before clearing the pending latch. It preserves
+attempts, circuit state and cooldown, and issues no Docker mutation. This review
+confirms the current replacement, without asserting which historical action
+caused it. Normal Kafka/capacity/release gates still apply after restart.
+
 DEC-129/130 host-side **canonical-normalizer vertical slice**. This is separate from
 the legacy Compose autoscaler observer and Compose watchdog. The same persisted
 single-writer controller coordinates both decisions so it never scales while
